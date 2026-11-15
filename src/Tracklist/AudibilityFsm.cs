@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using DjStudio.Core.Common;
+using DjStudio.Core.Midi;
+
+namespace DjStudio.Core.Tracklist
+{
+    public enum DeckPlayState
+    {
+        Inactive,
+        Candidate,
+        ActivePlaying,
+        GapPending
+    }
+
+    public sealed class DeckTrackTracker
+    {
+        public int DeckNumber { get; }
+        public DeckPlayState State { get; private set; } = DeckPlayState.Inactive;
+
+        public double CandidateStartSeconds { get; private set; }
+        public double ActiveStartSeconds { get; private set; }
+        public double LastAudibleSeconds { get; private set; }
+
+        public string CurrentTitle { get; set; }
+        public string CurrentArtist { get; set; }
+
+        public TrackEntry CurrentEntry { get; private set; }
+
+        public DeckTrackTracker(int deckNumber)
+        {
+            DeckNumber = deckNumber;
+        }
+
+        public void Reset()
+        {
+            State = DeckPlayState.Inactive;
+            CandidateStartSeconds = 0;
+            ActiveStartSeconds = 0;
+            LastAudibleSeconds = 0;
+            CurrentEntry = null;
+        }
+
+        internal void StartCandidate(double currentTime)
+        {
+            State = DeckPlayState.Candidate;
+            CandidateStartSeconds = currentTime;
+            LastAudibleSeconds = currentTime;
+        }
+
+        internal void ConfirmActive(double currentTime, int nextId)
+        {
+            State = DeckPlayState.ActivePlaying;
+            ActiveStartSeconds = CandidateStartSeconds;
+            LastAudibleSeconds = currentTime;
+
+            CurrentEntry = new TrackEntry
+            {
+                Id = nextId,
+                DeckNumber = DeckNumber,
+                Title = CurrentTitle ?? $"Track {nextId}",
+                Artist = CurrentArtist ?? "Unknown Artist",
+                StartSeconds = ActiveStartSeconds,
+                EndSeconds = currentTime,
+                IsConfident = !string.IsNullOrWhiteSpace(CurrentTitle)
+            };
+        }
+
+        internal void TouchAudible(double currentTime)
+        {
+            LastAudibleSeconds = currentTime;
+            if (CurrentEntry != null)
+            {
+                CurrentEntry.EndSeconds = currentTime;
+            }
+        }
+
+        internal void EnterGap(double currentTime)
+        {
+            State = DeckPlayState.GapPending;
+        }
+
+        internal void ResumeActive(double currentTime)
+        {
+            State = DeckPlayState.ActivePlaying;
+            LastAudibleSeconds = currentTime;
+            if (CurrentEntry != null)
+            {
+                CurrentEntry.EndSeconds = currentTime;
+            }
+        }
+
+        internal TrackEntry Terminate(double currentTime)
+        {
+            State = DeckPlayState.Inactive;
+            if (CurrentEntry != null)
+            {
+                CurrentEntry.EndSeconds = LastAudibleSeconds;
+                var finished = CurrentEntry;
+                CurrentEntry = null;
+                return finished;
+            }
+            return null;
+        }
+    }
+
+    public sealed class AudibilityFsm
+    {
+        public const double DefaultChannelThreshold = 0.80; // 80%
+        public const double DefaultMinAudibleDuration = 10.0; // 10s
+        public const double DefaultMergeWindow = 15.0; // 15s
+
+        private readonly double channelThreshold;
+        private readonly double minAudibleDuration;
+        private readonly double mergeWindow;
+
+        private readonly DeckTrackTracker deck1 = new DeckTrackTracker(1);
+        private readonly DeckTrackTracker deck2 = new DeckTrackTracker(2);
+        private readonly List<TrackEntry> confirmedTracks = new List<TrackEntry>();
+        private int nextTrackId = 1;
+
+        public double Channel1Fader { get; private set; }
+        public double Channel2Fader { get; private set; }
+        public double Crossfader { get; private set; } = 0.50; // Center
+
+        public IReadOnlyList<TrackEntry> ConfirmedTracks => confirmedTracks.AsReadOnly();
+        public DeckTrackTracker Deck1 => deck1;
+        public DeckTrackTracker Deck2 => deck2;
+
+        public event Action<TrackEntry> OnTrackConfirmed;
+        public event Action<TrackEntry> OnTrackUpdated;
+        public event Action<TrackEntry> OnTrackCompleted;
+
+        public AudibilityFsm(
+            double channelThreshold = DefaultChannelThreshold,
+            double minAudibleDuration = DefaultMinAudibleDuration,
+            double mergeWindow = DefaultMergeWindow)
+        {
+            this.channelThreshold = channelThreshold;
+            this.minAudibleDuration = minAudibleDuration;
+            this.mergeWindow = mergeWindow;
+        }
+
+        public void BindMidiParser(Midi14BitParser parser)
+        {
+            if (parser == null) throw new ArgumentNullException(nameof(parser));
+            parser.FaderMoved += (s, e) =>
+            {
+                double currentTime = QpcClock.TicksToSeconds(e.QpcTicks);
+                if (e.Fader == FlxFader.Channel1)
+                {
+                    UpdateFaders(e.Normalized, Channel2Fader, Crossfader, currentTime);
+                }
+                else if (e.Fader == FlxFader.Channel2)
+                {
+                    UpdateFaders(Channel1Fader, e.Normalized, Crossfader, currentTime);
+                }
+                else if (e.Fader == FlxFader.Crossfader)
+                {
+                    UpdateFaders(Channel1Fader, Channel2Fader, e.Normalized, currentTime);
+                }
+            };
+        }
+
+        public void SetDeckMetadata(int deckNumber, string title, string artist)
+        {
+            var deck = deckNumber == 2 ? deck2 : deck1;
+            deck.CurrentTitle = title;
+            deck.CurrentArtist = artist;
+
+            if (deck.CurrentEntry != null)
+            {
+                if (!string.IsNullOrWhiteSpace(title)) deck.CurrentEntry.Title = title;
+                if (!string.IsNullOrWhiteSpace(artist)) deck.CurrentEntry.Artist = artist;
+                deck.CurrentEntry.IsConfident = true;
+                OnTrackUpdated?.Invoke(deck.CurrentEntry);
+            }
+        }
+
+        public void UpdateFaders(double ch1, double ch2, double xfader, double currentTime)
+        {
+            Channel1Fader = Math.Clamp(ch1, 0.0, 1.0);
+            Channel2Fader = Math.Clamp(ch2, 0.0, 1.0);
+            Crossfader = Math.Clamp(xfader, 0.0, 1.0);
+
+            bool deck1Audible = IsDeckAudible(Channel1Fader, Crossfader, isDeck1: true);
+            bool deck2Audible = IsDeckAudible(Channel2Fader, Crossfader, isDeck1: false);
+
+            ProcessDeck(deck1, deck1Audible, currentTime);
+            ProcessDeck(deck2, deck2Audible, currentTime);
+        }
+
+        public void Tick(double currentTime)
+        {
+            bool deck1Audible = IsDeckAudible(Channel1Fader, Crossfader, isDeck1: true);
+            bool deck2Audible = IsDeckAudible(Channel2Fader, Crossfader, isDeck1: false);
+
+            ProcessDeck(deck1, deck1Audible, currentTime);
+            ProcessDeck(deck2, deck2Audible, currentTime);
+        }
+
+        private bool IsDeckAudible(double chFader, double xfader, bool isDeck1)
+        {
+            if (chFader < channelThreshold) return false;
+
+            // Crossfader check: 0.0 = hard left (Deck 1), 1.0 = hard right (Deck 2)
+            if (isDeck1)
+            {
+                return xfader <= 0.90; // Deck 1 audible unless crossfader is hard right > 90%
+            }
+            else
+            {
+                return xfader >= 0.10; // Deck 2 audible unless crossfader is hard left < 10%
+            }
+        }
+
+        private void ProcessDeck(DeckTrackTracker deck, bool isAudible, double currentTime)
+        {
+            switch (deck.State)
+            {
+                case DeckPlayState.Inactive:
+                    if (isAudible)
+                    {
+                        deck.StartCandidate(currentTime);
+                    }
+                    break;
+
+                case DeckPlayState.Candidate:
+                    if (isAudible)
+                    {
+                        if (currentTime - deck.CandidateStartSeconds >= minAudibleDuration)
+                        {
+                            deck.ConfirmActive(currentTime, nextTrackId++);
+                            confirmedTracks.Add(deck.CurrentEntry);
+                            OnTrackConfirmed?.Invoke(deck.CurrentEntry);
+                        }
+                    }
+                    else
+                    {
+                        deck.Reset(); // Drop candidate if fader lowered before 10s
+                    }
+                    break;
+
+                case DeckPlayState.ActivePlaying:
+                    if (isAudible)
+                    {
+                        deck.TouchAudible(currentTime);
+                        OnTrackUpdated?.Invoke(deck.CurrentEntry);
+                    }
+                    else
+                    {
+                        deck.EnterGap(currentTime);
+                    }
+                    break;
+
+                case DeckPlayState.GapPending:
+                    if (isAudible)
+                    {
+                        deck.ResumeActive(currentTime);
+                        OnTrackUpdated?.Invoke(deck.CurrentEntry);
+                    }
+                    else if (currentTime - deck.LastAudibleSeconds >= mergeWindow)
+                    {
+                        var finished = deck.Terminate(currentTime);
+                        if (finished != null)
+                        {
+                            OnTrackCompleted?.Invoke(finished);
+                        }
+                    }
+                    break;
+            }
+        }
+
+        public void StopAll(double currentTime)
+        {
+            var t1 = deck1.Terminate(currentTime);
+            if (t1 != null) OnTrackCompleted?.Invoke(t1);
+
+            var t2 = deck2.Terminate(currentTime);
+            if (t2 != null) OnTrackCompleted?.Invoke(t2);
+        }
+    }
+}

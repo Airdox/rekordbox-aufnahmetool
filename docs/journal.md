@@ -56,4 +56,18 @@ Die Machbarkeit von Live-Trackdaten ist kritisch und ungeklärt. Es liegt noch k
 2. Schichtenmodell: Trennung von High-Priority Audio-Engine (WASAPI Shared Loopback, MMCSS `Pro Audio`, Lock-free SPSC Ringbuffer), Controller-Engine (WinMM 14-Bit-Parser mit QPC-Zeitstempeln), Processing-/Writer-Layer (Header-Checkpointing, Crash-Recovery, 80/50/10-FSM), Export-Pipeline (atomare Umbenennung, Validierung) und UI-Layer (WPF MVVM, asynchrones Metering).
 3. Technologiewahl: C# / .NET 10 LTS für Wartbarkeit und Win32-COM-Interoperabilität, native Win32-Interop für Audio/MIDI ohne Drittanbieter-Overhead, GPL-isolierte Export-Tools.
 
+### Phase 4 · Kernentwicklung
+
+1. Alle Kernmodule vollständig in C# implementiert (`src/`):
+   - `NativeMethods` & `QpcClock` für monotone Zeitbasis und Win32-Interop.
+   - `AudioPacket`, `AudioRingBuffer` (Lock-Free SPSC) und `WasapiCaptureEngine` (Shared Loopback mit MMCSS).
+   - `ResilientWavWriter` mit Frame-Checkpointing, `WavRecovery` zur Header-Reparatur und `DiskSpaceMonitor`.
+   - `Midi14BitParser` für Channel-Fader (CC 19/51) und Crossfader (CC 31/63) mit Hysterese sowie `Flx4MidiEngine`.
+   - `AudibilityFsm` (80/50/10-Zustandsautomat mit 15-s-Zusammenführungsfenster und rückwirkender Zeiterfassung).
+   - `ExportPipeline`, `ExportValidator` und `AtomicPublisher` (`MoveFileExW` mit Kollisionsschutz) für WAV, FLAC und MP3.
+   - `RecordingSession` zur Orchestrierung des gesamten Aufnahme- und Exportworkflows.
+2. Vollständige Unit- und Integrationstestsuite in `tests/TestRunner.cs` und `tests/Run-Tests.ps1` implementiert: 10 von 10 Tests erfolgreich bestanden.
+3. End-to-End-Lauf via `src/Start-DjRecording.ps1` auf dem realen Host ausgeführt: 5 Sekunden Live-Aufnahme über den Synaptics-Endpunkt bei laufendem rekordbox, fehlerfreie automatisierte MP3-Konvertierung (48 kHz Stereo, 192 kbit/s) und Veröffentlichung in `artifacts/recordings/DJ_Set.mp3` verifiziert.
+
+
 
