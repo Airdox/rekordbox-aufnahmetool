@@ -5,7 +5,7 @@
 Testhost Windows 11 Home x64 25H2 Build 26200.9711 mit rekordbox 7.2.16.0342 im Performance-Modus und angeschlossenem DDJ‑FLX4. Die beobachtete rekordbox-Oberfläche zeigte PC MASTER OUT aus. Windows meldete den FLX4 als Standard-Render-Endpunkt und separat als Capture-Endpunkt. PowerShell 7.6.9 und die vorhandenen FFmpeg-/ffprobe-Werkzeuge genügten für die dokumentierten Proben. Rohdaten liegen ausschließlich im lokalen `artifacts/`-Ordner.
 
 | Teilversuch | Evidenz und Ergebnis | Abnahmegrenze |
-|---|---|---|
+| --- | --- | --- |
 | P1 · Windows-Render-Loopback | Testton am explizit gewählten Synaptics-Endpunkt auf beiden Kanälen erkannt. 48 kHz, Float32, Stereo, Maske `0x3`, 162.720 Frames. C links/rechts jeweils ca. −29,49 dBFS, A und B unter −45 dBFS. Abgetasteter Zeitraum 7,0 s, WAV 3,39 s. Ein Diskontinuitäts-Flag im ersten Paket, kein Zeitstempelfehler. Ergebnis im zweiten Lauf reproduziert. `artifacts/p1/synaptics-control.{wav,packets.csv,json}`, `synaptics-control-analysis.json` und `control-repeat.*`. | Positive Kontrolle für den Windows-Endpunkt. Paketfreie Zeit darf im späteren Produkt Aufnahme- und Tracklistzeit nicht gegeneinander verschieben. |
 | P1 · Direktes FLX4-Render-Loopback | WASAPI-Initialisierung mit laufendem rekordbox zweimal mit `AUDCLNT_E_DEVICE_IN_USE` (`0x8889000A`) abgebrochen. Der erste Versuch fiel mit einem Start der Windows-Wiedergabeprobe zusammen. Der zweite reproduzierte den Fehler ohne zusätzliche Wiedergabeprobe. Kein WAV-Ergebnis aus diesen Versuchen. `artifacts/p1/flx4-render-playback.error.txt`. [Microsoft zu `IAudioClient::Initialize`](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-initialize) | Der direkte Shared-Loopback-Pfad ist in der beobachteten Konfiguration nicht nutzbar. Separaten PC-Endpunkt über PC MASTER OUT und die weiteren Kandidaten prüfen. Aus dem Fehler allein folgt keine Bestimmung des Treibermodus von rekordbox. |
 | P1 · FLX4-Capture-Endpunkt | Der separate Aufnahmeendpunkt meldete bei `-InspectOnly` ebenfalls `AUDCLNT_E_DEVICE_IN_USE`. Der Versuch initialisiert lediglich den Endpunkt, ohne den Stream zu starten. | Inhalt und Format dieses Pfades bleiben unter gleichzeitiger rekordbox-Nutzung ungeklärt. |
@@ -33,7 +33,9 @@ Das Paketprotokoll des erfolgreichen Laufs enthält 4.000 Pakete. Das Diskontinu
 ## 15. November 2026 · CUE-Isolationsmessung & Live-MIDI-Abnahme
 
 ### P1 · CUE-Isolation und reiner Master über PC MASTER OUT
+
 Zur Verifikation der Kanaltrennung spielte Deck 1 (`A-master`) bei geöffnetem Channel-Fader 1, während Deck 2 (`B-cue`) bei geschlossenem Channel-Fader 2 (0 %) und aktivierter Kopfhörer-CUE-Taste gleichzeitig lief. Der Synaptics-Loopback zeichnete **25,0 s Stereo in Float32 bei 48 kHz** (1.200.000 Frames, 2.500 Pakete) auf.
+
 - **Master (Deck 1):** Marker `A-L` (431 Hz) auf Kanal 1 bei −25,30 dBFS (100/100 Fenstern), Marker `A-R` (683 Hz) auf Kanal 2 bei −24,57 dBFS (100/100 Fenstern). Übersprechen zwischen L und R unter −89 dBFS.
 - **Kopfhörer-CUE (Deck 2):** Marker `B-L` und `B-R` lagen auf beiden Kanälen bei maximal −79,37 dBFS (0/100 aktive Fenster). Das CUE-Signal ist damit um über 54 dB gegenüber dem Master gedämpft und liegt vollständig unter der Nachweisgrenze von −45 dBFS.
 - **Fremdsignale:** Signal C unter −74 dBFS nicht nachweisbar.
@@ -41,7 +43,9 @@ Zur Verifikation der Kanaltrennung spielte Deck 1 (`A-master`) bei geöffnetem C
 - **Ergebnis:** Die CUE-Isolation und die Reinheit des digitalen Mastersignals über PC MASTER OUT sind messtechnisch vollständig nachgewiesen. Artefakte: `artifacts/p1/cue-isolation-20261115T175041Z.wav`.
 
 ### P3 · Live-MIDI-Erfassung unter aktiver Controllerbedienung
+
 Der WinMM-MIDI-Listener (`Test-Flx4Midi.ps1`) wurde am DDJ-FLX4 (Index 1) für 45 Sekunden parallel zum aktiven rekordbox geöffnet, während Channel-Fader 1, Channel-Fader 2, der Crossfader und Tasten manuell bedient wurden.
+
 - **Gesamtergebnis:** 4.040 empfangene MIDI-Nachrichten in 45 Sekunden. `droppedMessages`: 0, `malformedMessages`: 0, `stopResult`: 0, `closeResult`: 0.
 - **Channel-Fader 1 (`0xB0`):** 2.502 Nachrichten, lückenlose 14-Bit-Auflösung von 0 (0,0 %) bis 16.383 (100,0 %).
 - **Channel-Fader 2 (`0xB1`):** 998 Nachrichten, 14-Bit-Bereich von 839 (5,1 %) bis 16.383 (100,0 %).
@@ -49,4 +53,3 @@ Der WinMM-MIDI-Listener (`Test-Flx4Midi.ps1`) wurde am DDJ-FLX4 (Index 1) für 4
 - **Tasten (`0x90`):** 8 Note-On-Nachrichten erfasst.
 - **Koexistenz:** Rekordbox reagierte ohne Verzögerung oder Ruckler auf die Controllerbewegungen; der parallele WinMM-Client erhielt den vollständigen Stream zeitgleich.
 - **Ergebnis:** P3 ist vollständig bestanden. Die Fader-Rohwerte lassen sich direkt auf die Hörbarkeitsregeln (80 % Channel $\ge 13.106$, 50 % Crossfader $\ge 8.192$) kalibrieren. Artefakt: `artifacts/p3/midi-live-20261115T173857Z.jsonl`.
-

@@ -50,3 +50,10 @@ Die Machbarkeit von Live-Trackdaten ist kritisch und ungeklärt. Es liegt noch k
 7. CUE auf Kanal 2 aktiviert und Fader auf 0 % geprüft. Nach Justierung von PC MASTER OUT und Deck 1 Playback lieferte der 25-Sekunden-Gegenprobenlauf (cue-isolation-20261115T175041Z.wav) den vollständigen Nachweis der CUE-Trennung: Deck 1 (Master) bei −25,3 dBFS (L) und −24,6 dBFS (R) auf 100/100 Fenstern; Deck 2 (Kopfhörer-CUE) auf beiden Kanälen bei maximal −79,4 dBFS (>54 dB unter Master und weit unter der −45 dBFS Nachweisgrenze).
 8. Live-MIDI-Validierung unter realer manueller Controllerbedienung (midi-live-20261115T173857Z.jsonl): 4.040 Nachrichten in 45 Sekunden erfasst. Channel-Fader 1 (0xB0) und 2 (0xB1) decken den vollen 14-Bit-Bereich (0 bis 16.383) ab, Crossfader (0xB6) lieferte 390 Events, Tasten (0x90) wurden erfasst. 0 verlorene und 0 fehlerhafte Pakete bei parallelem, verzögerungsfreiem rekordbox-Betrieb. Damit ist P3 vollständig abgenommen.
 
+### Phase 3 · Architektur
+
+1. Basierend auf den empirischen Nachweisen P1 bis P6 wurde die vollständige Systemspezifikation in [docs/architektur.md](architektur.md) ausgearbeitet.
+2. Schichtenmodell: Trennung von High-Priority Audio-Engine (WASAPI Shared Loopback, MMCSS `Pro Audio`, Lock-free SPSC Ringbuffer), Controller-Engine (WinMM 14-Bit-Parser mit QPC-Zeitstempeln), Processing-/Writer-Layer (Header-Checkpointing, Crash-Recovery, 80/50/10-FSM), Export-Pipeline (atomare Umbenennung, Validierung) und UI-Layer (WPF MVVM, asynchrones Metering).
+3. Technologiewahl: C# / .NET 10 LTS für Wartbarkeit und Win32-COM-Interoperabilität, native Win32-Interop für Audio/MIDI ohne Drittanbieter-Overhead, GPL-isolierte Export-Tools.
+
+
