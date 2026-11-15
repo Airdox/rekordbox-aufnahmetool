@@ -38,3 +38,11 @@
 Die Machbarkeit von Live-Trackdaten ist kritisch und ungeklärt. Es liegt noch kein praktisch bestätigter Projektblocker vor. [Eskalationsbedingungen](machbarkeit.md#eskalation-und-freigabe)
 
 2026-11-15 · Erster Dokumentationsstand für Phase 0 und 1. Ein Produktstand oder Release liegt noch nicht vor.
+
+### Phase 2 · Erste Messungen
+
+1. Drei getrennte Prototypaufträge für Testsignale, MIDI und Dateisicherheit. Audio-Probe im Orchestrator. Alle Teilproben bleiben im Projekt und benötigen keine Systeminstallation.
+2. Synaptics-Loopback mit eigenem Stereosignal bestanden. FLX4-Render-Loopback bei laufendem rekordbox mit `0x8889000A` reproduzierbar nicht initialisierbar. P3-Parallelöffnung im MIDI-Leerlauf und die P6-Dateikurzläufe lieferten Teilnachweise. [Versuchsergebnisse](phase-2.md)
+3. Fehler im ersten MIDI-Protokollwrapper (`Tee-Object`-Parameterbindung) trat vor der Probe auf. Korrigierter Wrapper nutzte eine einzige reale Portöffnung.
+4. Im rekordbox-Importdialog lieferte Computer Use beim Einfügen den vorigen Zwischenablageinhalt. Der Dialog wurde ohne Bestätigung abgebrochen. Anschließend wurden die beiden freigegebenen Test-WAVs durch Navigation im Dateidialog importiert. Eine Koordinatenabweichung beim ersten Ziehen lud kurz einen vorhandenen Track in das pausierte linke Deck. Durch verifizierte Auswahl wurde er durch A-master ersetzt. B-cue wurde rechts geladen. Die Fernsteuerung meldete beim erneuten Fokussieren einen Timeout. Die weitere Messung wurde mit physischer Bedienung vorbereitet.
+5. Zusätzliche Formatprobe mit dem tatsächlich geschriebenen Synaptics-Float-WAV. Der erste MP3-Markertest wurde vom WAV-Analyzer wegen des falschen Eingabecontainers abgelehnt. Nach vollständigem Decode in Float-WAV bestätigte die Analyse die Marker und die Framezahl.

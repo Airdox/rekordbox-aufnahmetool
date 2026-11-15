@@ -10,7 +10,7 @@ Phase 0 und 1 umfassen **15 von 100 gewichteten Projektpunkten**. Windows erkenn
 |---|---|---:|---|---|---|
 | 0 Arbeitsumgebung | Orchestrator | 5 | Abgeschlossen | Windows, Hardwareerkennung, Werkzeuge, Agenten und Git lokal geprüft. [Journal](docs/journal.md#phase-0) | Praktische Audioprüfung in Phase 2. |
 | 1 Recherche und Gegenprüfung | Recherche, Verifikation, Qualität, Orchestrator | 10 | Abgeschlossen | [Quellen, offene Anforderungen und Risikomatrix](docs/recherche.md), [Versuchsplan](docs/machbarkeit.md) | Kritische Aussagen als Hypothesen für Phase 2 erfasst. |
-| 2 Machbarkeit | Machbarkeit, Verifikation, Test-Engineering | 20 | Offen | [Prototypen und Abnahmekriterien](docs/machbarkeit.md) | Signalpfade, Konfliktfreiheit, Metadaten, Zeitsynchronisierung, Datei-Recovery. |
+| 2 Machbarkeit | Machbarkeit, Verifikation, Test-Engineering | 20 | In Bearbeitung | [Versuchsplan](docs/machbarkeit.md) und [Windows-Messprotokoll](docs/phase-2.md). Windows-Loopback, MIDI-Leerlauf und Datei-Fehlerfälle geprüft. | FLX4-Master, Controllerbedienung unter Wiedergabe, Metadaten, Zeitsynchronisierung und vollständige Datei-Recovery. |
 | 3 Architektur | Architektur, Qualität | 10 | Offen | Entscheidungen nach Machbarkeitsnachweisen | Schnittstellen, Technologie, Fehler- und Datenmodell. |
 | 4 Kernentwicklung | Audio, Controller/rekordbox, Track-Erkennung, Export | 25 | Offen | Geplante Unit- und Integrationstests | Aufnahme, Wiederherstellung, Export und Tracklist. |
 | 5 Oberfläche | UI, Mini-Editor | 10 | Offen | Geplanter Windows-GUI-Workflow | Aufnahmebedienung, Pegel, Waveform, Korrektur und Schnitt. |
@@ -25,7 +25,9 @@ Die Gewichte sind eine Aufwandsschätzung des Orchestrators. Der Fortschritt sum
 README.md                 Projektübersicht und gewichteter Fortschritt
 docs/recherche.md        Quellen, Gegenprüfung, offene Anforderungen und Risiken
 docs/machbarkeit.md      Versuchsreihenfolge, Abnahme, Eskalation
+docs/phase-2.md          Gemessene Ergebnisse und offene Hardwareabnahme
 docs/journal.md          Arbeitsumgebung, Entscheidungen, Befunde und Versionshistorie
+prototypes/              Isolierte Windows-Machbarkeitsproben
 ```
 
-Für Phase 2 ist `prototypes/` vorgesehen, für spätere Phasen `src/`, `tests/` und `packaging/`. Rohaufnahmen, Screenshots und Logs bleiben lokal in `artifacts/`. Nachweise im Repository verwenden bereinigte Messwerte, synthetische Fixtures und Verweise ohne private Dateipfade oder Zugangsdaten.
+Für spätere Phasen sind `src/`, `tests/` und `packaging/` vorgesehen. Rohaufnahmen, Screenshots und Logs bleiben lokal in `artifacts/`. Nachweise im Repository verwenden bereinigte Messwerte, synthetische Fixtures und Verweise ohne private Dateipfade oder Zugangsdaten.

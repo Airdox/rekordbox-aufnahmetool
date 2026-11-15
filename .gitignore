@@ -2,3 +2,4 @@
 /recordings/
 /.env
 /.env.*
+__pycache__/
