@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param()
 
@@ -11,7 +11,9 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 
 # Compile C# Core Engine
-$csFiles = Get-ChildItem -Path $srcDir -Filter *.cs -Recurse | Select-Object -ExpandProperty FullName
+$csFiles = Get-ChildItem -Path $srcDir -Filter *.cs -Recurse |
+    Where-Object { $_.DirectoryName -notmatch 'Launcher' } |
+    Select-Object -ExpandProperty FullName
 Add-Type -Path $csFiles
 
 # Load MainWindow XAML
@@ -346,4 +348,6 @@ $app = [System.Windows.Application]::Current
 if (-not $app) {
     $app = New-Object System.Windows.Application
 }
+$window.Show()
+$window.Activate()
 [void]$app.Run($window)

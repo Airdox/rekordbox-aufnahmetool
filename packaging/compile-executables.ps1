@@ -12,7 +12,7 @@ if (-not (Test-Path $csc)) {
 }
 
 $workspaceRoot = (Resolve-Path "$PSScriptRoot\..").Path
-$launcherDir = Join-Path $workspaceRoot "src\Launcher"
+$launcherDir = Join-Path $workspaceRoot "packaging\launcher"
 $assetsDir = Join-Path $workspaceRoot "assets"
 $icoPath = Join-Path $assetsDir "app.ico"
 

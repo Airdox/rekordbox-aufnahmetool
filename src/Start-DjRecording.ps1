@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $Endpoint = 'Lautsprecher (Synaptics SmartAudio HD)',
@@ -14,7 +14,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $srcDir = $PSScriptRoot
 
-$files = Get-ChildItem -Path $srcDir -Filter *.cs -Recurse | Select-Object -ExpandProperty FullName
+$files = Get-ChildItem -Path $srcDir -Filter *.cs -Recurse |
+    Where-Object { $_.DirectoryName -notmatch 'Launcher' } |
+    Select-Object -ExpandProperty FullName
 Add-Type -Path $files
 
 Write-Host "==================================================" -ForegroundColor Cyan
