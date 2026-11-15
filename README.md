@@ -7,7 +7,7 @@ Eigenständige Windows-Anwendung zur Aufnahme, Dokumentation und Nachbearbeitung
 Phase 0, 1, 3, 4 und 5 umfassen **60 von 100 gewichteten Projektpunkten** (Phase 2 & 6 in Vorbereitung). Windows erkennt den DDJ‑FLX4 als Audio-Capture-, Audio-Render- und MIDI-Gerät. Der digitale Master und die CUE-Trennung (>54 dB) wurden über PC MASTER OUT nachgewiesen. Die Kernmodule für Audio-Engine, resilienten WAV-Writer, 14-Bit-Fader-Erfassung, Tracklist-FSM und automatischen MP3/FLAC/WAV-Export sind implementiert. Die moderne WPF-Benutzeroberfläche inklusive Live-Metering (20 Hz), Wellenform-Oszilloskop, Faderbalken, Mini-Editor und CUE-Export ist fertiggestellt und durch 11 automatisierte Unit- und Integrationstests sowie GUI-XAML-Validierung zu 100 % abgesichert. [Systemarchitektur](docs/architektur.md) · [Windows-Messprotokoll](docs/phase-2.md) · [Projektjournal](docs/journal.md)
 
 | Phase und Aufgabe | Zuständig | Gewicht | Status | Ergebnis und Nachweis | Offen |
-|---|---|---:|---|---|---|
+| --- | --- | ---: | --- | --- | --- |
 | 0 Arbeitsumgebung | Orchestrator | 5 | Abgeschlossen | Windows, Hardwareerkennung, Werkzeuge, Agenten und Git lokal geprüft. [Journal](docs/journal.md#phase-0) | Praktische Audioprüfung in Phase 2. |
 | 1 Recherche und Gegenprüfung | Recherche, Verifikation, Qualität, Orchestrator | 10 | Abgeschlossen | [Quellen, offene Anforderungen und Risikomatrix](docs/recherche.md), [Versuchsplan](docs/machbarkeit.md) | Kritische Aussagen als Hypothesen für Phase 2 erfasst. |
 | 2 Machbarkeit | Machbarkeit, Verifikation, Test-Engineering | 20 | In Bearbeitung | [Versuchsplan](docs/machbarkeit.md) und [Windows-Messprotokoll](docs/phase-2.md). Digitaler Master und CUE-Trennung (>54 dB Isolation) über PC MASTER OUT belegt. Live-MIDI unter aktiver Controllerbedienung (4.040 Events, 14-Bit Fader, 0 Drops) und Crash-Recovery/Export (WAV/FLAC/MP3) verifiziert. | Trackdaten je Deck bei Trackwechseln (P4), Zeitstempelkorrelation (P5) und Dauerlastabnahme. |
@@ -46,16 +46,19 @@ tests/                   Testsuite (11 Unit- & Integrationstests, GUI-Validierun
 ## Schnellstart
 
 ### 1. Testsuite ausführen
+
 ```powershell
 pwsh -NoProfile -File ./tests/Run-Tests.ps1
 ```
 
 ### 2. Grafische Benutzeroberfläche (WPF) starten
+
 ```powershell
 pwsh -NoProfile -File ./src/Start-DjStudioGui.ps1
 ```
 
 ### 3. Headless CLI-Aufnahme ausführen
+
 ```powershell
 pwsh -NoProfile -File ./src/Start-DjRecording.ps1 -Format mp3 -Bitrate 192k -DurationSeconds 30
 ```

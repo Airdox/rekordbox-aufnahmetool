@@ -303,12 +303,31 @@ $metaTimer = New-Object System.Windows.Threading.DispatcherTimer
 $metaTimer.Interval = [TimeSpan]::FromSeconds(1)
 $metaTimer.Add_Tick({
     try {
-        $rb = Get-Process rekordbox -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $rb) { return }
+        $hwnd = [DjStudio.Core.Common.NativeMethods]::FindWindow($null, "rekordbox")
+        if ($hwnd -eq [IntPtr]::Zero -or -not [DjStudio.Core.Common.NativeMethods]::IsWindowVisible($hwnd)) { return }
 
-        # Update metadata if available
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+        if (-not $root) { return }
+
+        $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+        $texts = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+
+        $d1 = $null; $d2 = $null
+        foreach ($t in $texts) {
+            $r = $t.Current.BoundingRectangle
+            if ($r.Height -ge 14 -and $r.Height -le 22 -and $r.Y -ge 280 -and $r.Y -le 330) {
+                $name = $t.Current.Name
+                if (-not [string]::IsNullOrWhiteSpace($name) -and $name -ne 'Not Loaded.') {
+                    if ($r.X -lt 500 -and -not $d1) { $d1 = $name }
+                    elseif ($r.X -ge 700 -and -not $d2) { $d2 = $name }
+                }
+            }
+        }
+
+        if ($d1) { $session.Tracklist.SetDeckMetadata(1, $d1, "") }
+        if ($d2) { $session.Tracklist.SetDeckMetadata(2, $d2, "") }
     } catch {
-        # Never crash UI timer on external process change
+        # Silent exception handling during window minimisation/redrawing
     }
 })
 $metaTimer.Start()
