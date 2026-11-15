@@ -1,0 +1,246 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DJ Recording Studio · DDJ-FLX4 &amp; rekordbox Edition"
+        Height="780" Width="1050" MinHeight="650" MinWidth="850"
+        Background="#121214" Foreground="#E4E4E7"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#27272A"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style x:Key="RecordButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#DC2626"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="20,10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style x:Key="StopButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#3F3F46"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="20,10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <!-- Header & Device Selection -->
+            <RowDefinition Height="Auto"/>
+            <!-- Metering, Time & Transport Controls -->
+            <RowDefinition Height="Auto"/>
+            <!-- Faders & Audibility Monitor -->
+            <RowDefinition Height="Auto"/>
+            <!-- Tracklist Panel & Waveform -->
+            <RowDefinition Height="*"/>
+            <!-- Status & Footer -->
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER: Title & Settings Bar -->
+        <Border Grid.Row="0" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="🎧" FontSize="24" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <StackPanel>
+                        <TextBlock Text="DJ RECORDING STUDIO" FontSize="16" FontWeight="Bold" Foreground="#06B6D4"/>
+                        <TextBlock Text="rekordbox &amp; DDJ-FLX4 Windows Suite" FontSize="11" Foreground="#A1A1AA"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Audioquelle:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#A1A1AA" FontSize="12"/>
+                    <ComboBox Name="EndpointComboBox" Width="280" Height="30" VerticalContentAlignment="Center" Background="#27272A" Foreground="#FFFFFF"/>
+
+                    <TextBlock Text="Format:" VerticalAlignment="Center" Margin="16,0,8,0" Foreground="#A1A1AA" FontSize="12"/>
+                    <ComboBox Name="FormatComboBox" Width="90" Height="30" VerticalContentAlignment="Center" SelectedIndex="0">
+                        <ComboBoxItem Content="MP3 (192k)" Tag="mp3_192"/>
+                        <ComboBoxItem Content="MP3 (320k)" Tag="mp3_320"/>
+                        <ComboBoxItem Content="FLAC (24-bit)" Tag="flac"/>
+                        <ComboBoxItem Content="WAV (24-bit)" Tag="wav"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Name="OpenFolderButton" Content="📁 Speicherort..." Margin="0,0,8,0"/>
+                    <Button Name="OpenEditorButton" Content="✂️ Mini-Editor"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ROW 1: Metering & Transport -->
+        <Border Grid.Row="1" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Recording Time Display -->
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="AUFNAHMEDAUER" FontSize="11" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,2"/>
+                    <TextBlock Name="TimeTextBlock" Text="00:00:00" FontSize="36" FontWeight="Bold" Foreground="#FFFFFF" FontFamily="Consolas, Segoe UI"/>
+                    <TextBlock Name="DiskSpaceTextBlock" Text="Frei: 57.3 GiB auf Laufwerk E:" FontSize="11" Foreground="#10B981" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <!-- Stereo Peak Meters & Live Waveform Strip -->
+                <Grid Grid.Column="1" Margin="20,0,20,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Meter L -->
+                    <Grid Grid.Row="0" Margin="0,2,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="20"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="45"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA" VerticalAlignment="Center"/>
+                        <ProgressBar Name="MeterLeftBar" Grid.Column="1" Height="14" Minimum="-60" Maximum="0" Value="-60" Foreground="#10B981" Background="#27272A" BorderThickness="0"/>
+                        <TextBlock Name="MeterLeftText" Grid.Column="2" Text="-inf dB" FontSize="10" Foreground="#A1A1AA" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Meter R -->
+                    <Grid Grid.Row="1" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="20"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="45"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="R" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA" VerticalAlignment="Center"/>
+                        <ProgressBar Name="MeterRightBar" Grid.Column="1" Height="14" Minimum="-60" Maximum="0" Value="-60" Foreground="#10B981" Background="#27272A" BorderThickness="0"/>
+                        <TextBlock Name="MeterRightText" Grid.Column="2" Text="-inf dB" FontSize="10" Foreground="#A1A1AA" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Live Waveform Canvas Strip -->
+                    <Border Grid.Row="2" Background="#121214" BorderBrush="#27272A" BorderThickness="1" CornerRadius="4" Height="40">
+                        <Canvas Name="WaveformCanvas" ClipToBounds="True"/>
+                    </Border>
+                </Grid>
+
+                <!-- Transport Controls -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Name="RecordButton" Style="{StaticResource RecordButtonStyle}" Content="● AUFNAHME" Width="135" Margin="0,0,10,0"/>
+                    <Button Name="PauseButton" Content="❚❚ PAUSE" Width="100" Margin="0,0,10,0" IsEnabled="False"/>
+                    <Button Name="StopButton" Style="{StaticResource StopButtonStyle}" Content="■ STOP" Width="100" IsEnabled="False"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ROW 2: Controller & Audibility Monitor -->
+        <Border Grid.Row="2" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="180"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Deck 1 Fader -->
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <Grid>
+                        <TextBlock Text="CH 1 FADER" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
+                        <TextBlock Name="Ch1FaderText" Text="0 %" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#06B6D4"/>
+                    </Grid>
+                    <ProgressBar Name="Ch1FaderBar" Height="8" Minimum="0" Maximum="100" Value="0" Foreground="#06B6D4" Background="#27272A" BorderThickness="0" Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <!-- Crossfader -->
+                <StackPanel Grid.Column="1" Margin="6,0,12,0">
+                    <Grid>
+                        <TextBlock Text="CROSSFADER" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
+                        <TextBlock Name="CrossfaderText" Text="Mitte (50 %)" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#A1A1AA"/>
+                    </Grid>
+                    <ProgressBar Name="CrossfaderBar" Height="8" Minimum="0" Maximum="100" Value="50" Foreground="#8B5CF6" Background="#27272A" BorderThickness="0" Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <!-- Deck 2 Fader -->
+                <StackPanel Grid.Column="2" Margin="6,0,12,0">
+                    <Grid>
+                        <TextBlock Text="CH 2 FADER" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
+                        <TextBlock Name="Ch2FaderText" Text="0 %" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#06B6D4"/>
+                    </Grid>
+                    <ProgressBar Name="Ch2FaderBar" Height="8" Minimum="0" Maximum="100" Value="0" Foreground="#06B6D4" Background="#27272A" BorderThickness="0" Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <!-- Audibility Status Badge -->
+                <Border Grid.Column="3" Name="AudibilityBadge" Background="#27272A" CornerRadius="6" Padding="8,4" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="STATUS: " FontSize="11" FontWeight="Bold" Foreground="#71717A"/>
+                        <TextBlock Name="AudibilityStatusText" Text="BEREIT" FontSize="11" FontWeight="Bold" Foreground="#10B981"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ROW 3: Live Tracklist Panel -->
+        <Border Grid.Row="3" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="📋 AUTOMATISCHE TRACKLIST" FontSize="13" FontWeight="Bold" Foreground="#F4F4F5"/>
+                        <TextBlock Name="TrackCountText" Text="(0 Tracks erkannt)" FontSize="12" Foreground="#A1A1AA" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <TextBlock Text="80/50/10 Regel aktiv" FontSize="11" Foreground="#10B981" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button Name="ExportTracklistButton" Content="Exportieren (.cue / .txt)" Padding="10,4" FontSize="11"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Tracklist ListView -->
+                <ListView Grid.Row="1" Name="TrackListView" Background="#121214" Foreground="#F4F4F5" BorderBrush="#27272A" BorderThickness="1">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="#" Width="40" DisplayMemberBinding="{Binding Id}"/>
+                            <GridViewColumn Header="Zeit" Width="70" DisplayMemberBinding="{Binding TimeString}"/>
+                            <GridViewColumn Header="Deck" Width="60" DisplayMemberBinding="{Binding DeckString}"/>
+                            <GridViewColumn Header="Titel" Width="360" DisplayMemberBinding="{Binding Title}"/>
+                            <GridViewColumn Header="Interpret" Width="260" DisplayMemberBinding="{Binding Artist}"/>
+                            <GridViewColumn Header="Status" Width="100" DisplayMemberBinding="{Binding StatusString}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Grid>
+        </Border>
+
+        <!-- ROW 4: Statusbar Footer -->
+        <Grid Grid.Row="4" Margin="0,8,0,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Name="StatusDot" Width="8" Height="8" Fill="#10B981" Margin="0,0,6,0"/>
+                <TextBlock Name="StatusMessageText" Text="Bereit für Aufnahme · FLX4 &amp; Synaptics Loopback aktiv" FontSize="11" Foreground="#A1A1AA"/>
+            </StackPanel>
+            <TextBlock Name="DropoutText" Text="Dropouts: 0 | Puffer: 0%" HorizontalAlignment="Right" FontSize="11" Foreground="#71717A"/>
+        </Grid>
+    </Grid>
+</Window>
