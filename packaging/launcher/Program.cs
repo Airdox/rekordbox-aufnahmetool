@@ -58,7 +58,7 @@ namespace DjStudio.Launcher
                 {
                     MessageBox.Show(
                         "PowerShell 7 (pwsh.exe) konnte nicht gefunden werden.\n\n" +
-                        "Bitte installieren Sie PowerShell 7 über den Microsoft Store oder:\n" +
+                        "Bitte installieren Sie PowerShell 7 über den Microsoft Store oder führen Sie aus:\n" +
                         "winget install Microsoft.PowerShell",
                         "DJ Recording Studio - PowerShell fehlt",
                         MessageBoxButtons.OK,
@@ -66,16 +66,39 @@ namespace DjStudio.Launcher
                     return;
                 }
 
-                // 3. Launch the GUI script silently (no console flash)
+                // 3. Launch the GUI process cleanly without a black console window
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = pwshPath;
-                psi.Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{0}\"", scriptPath);
+                psi.Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -File \"{0}\"", scriptPath);
                 psi.WorkingDirectory = baseDir;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
-                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                psi.RedirectStandardError = true;
 
-                Process.Start(psi);
+                Process p = Process.Start(psi);
+                if (p == null)
+                {
+                    MessageBox.Show(
+                        "Prozess konnte nicht gestartet werden: " + pwshPath,
+                        "DJ Recording Studio - Startfehler",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    return;
+                }
+
+                // Wait up to 2 seconds to check for immediate crash during script startup
+                if (p.WaitForExit(2000))
+                {
+                    if (p.ExitCode != 0)
+                    {
+                        string err = p.StandardError.ReadToEnd();
+                        MessageBox.Show(
+                            "Fehler beim Starten der Benutzeroberfläche (Exit Code " + p.ExitCode + "):\n\n" + err,
+                            "DJ Recording Studio - Fehler",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -123,6 +146,9 @@ namespace DjStudio.Launcher
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string userPwsh = Path.Combine(localAppData, "Microsoft", "PowerShell", "7", "pwsh.exe");
             if (File.Exists(userPwsh)) return userPwsh;
+
+            string winAppsPwsh = Path.Combine(localAppData, "Microsoft", "WindowsApps", "pwsh.exe");
+            if (File.Exists(winAppsPwsh)) return winAppsPwsh;
 
             // 4. WinGet package folder
             try

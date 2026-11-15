@@ -128,6 +128,9 @@ namespace DjStudio.Launcher
             string userPwsh = Path.Combine(localAppData, "Microsoft", "PowerShell", "7", "pwsh.exe");
             if (File.Exists(userPwsh)) return userPwsh;
 
+            string winAppsPwsh = Path.Combine(localAppData, "Microsoft", "WindowsApps", "pwsh.exe");
+            if (File.Exists(winAppsPwsh)) return winAppsPwsh;
+
             string sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string winPs = Path.Combine(sysDir, "WindowsPowerShell", "v1.0", "powershell.exe");
             if (File.Exists(winPs)) return winPs;
