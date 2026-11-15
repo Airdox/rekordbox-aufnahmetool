@@ -67,6 +67,13 @@ namespace DjStudio.Core.Midi
             hysteresisDelta = Math.Max(0, hysteresisThreshold);
         }
 
+        public void SetInitialFaderState(int ch1, int ch2, int xfader)
+        {
+            lastRawValues[0] = Math.Clamp(ch1, 0, Max14BitValue);
+            lastRawValues[1] = Math.Clamp(ch2, 0, Max14BitValue);
+            lastRawValues[2] = Math.Clamp(xfader, 0, Max14BitValue);
+        }
+
         public void ProcessMessage(uint status, uint data1, uint data2, long qpcTicks = 0)
         {
             if (qpcTicks == 0) qpcTicks = QpcClock.NowTicks;

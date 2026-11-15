@@ -116,7 +116,7 @@ $session.Tracklist.add_OnTrackConfirmed({
 
 # Session Completed Event Handler
 $session.add_SessionCompleted({
-    param($src, $args)
+    param($src, $e)
     $window.Dispatcher.Invoke([Action]{
         $recordButton.IsEnabled = $true
         $pauseButton.IsEnabled = $false
@@ -124,14 +124,14 @@ $session.add_SessionCompleted({
         $endpointCombo.IsEnabled = $true
         $formatCombo.IsEnabled = $true
 
-        if ($args.Succeeded) {
-            $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($args.FinalAudioPath))"
+        if ($e.Succeeded) {
+            $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($e.FinalAudioPath))"
             $audibilityText.Text = "FERTIG"
             $audibilityText.Foreground = [System.Windows.Media.Brushes]::Emerald
-            [System.Windows.MessageBox]::Show("Aufnahme erfolgreich abgeschlossen und validiert!`n`nDatei: $($args.FinalAudioPath)`nDauer: $([TimeSpan]::FromSeconds($args.DurationSeconds).ToString('hh\:mm\:ss'))`nErkannte Tracks: $($args.TrackCount)", "Aufnahme beendet", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+            [System.Windows.MessageBox]::Show("Aufnahme erfolgreich abgeschlossen und validiert!`n`nDatei: $($e.FinalAudioPath)`nDauer: $([TimeSpan]::FromSeconds($e.DurationSeconds).ToString('hh\:mm\:ss'))`nErkannte Tracks: $($e.TrackCount)", "Aufnahme beendet", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         } else {
-            $statusMsgText.Text = "❌ Fehler: $($args.ErrorMessage)"
-            [System.Windows.MessageBox]::Show("Fehler beim Export: $($args.ErrorMessage)", "Exportfehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            $statusMsgText.Text = "❌ Fehler: $($e.ErrorMessage)"
+            [System.Windows.MessageBox]::Show("Fehler beim Export: $($e.ErrorMessage)", "Exportfehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 })

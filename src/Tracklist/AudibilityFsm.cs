@@ -141,12 +141,15 @@ namespace DjStudio.Core.Tracklist
             this.mergeWindow = mergeWindow;
         }
 
-        public void BindMidiParser(Midi14BitParser parser)
+        public void BindMidiParser(Midi14BitParser parser, Func<double> currentTimeProvider = null)
         {
             if (parser == null) throw new ArgumentNullException(nameof(parser));
             parser.FaderMoved += (s, e) =>
             {
-                double currentTime = QpcClock.TicksToSeconds(e.QpcTicks);
+                double currentTime = currentTimeProvider != null
+                    ? currentTimeProvider()
+                    : QpcClock.TicksToSeconds(e.QpcTicks);
+
                 if (e.Fader == FlxFader.Channel1)
                 {
                     UpdateFaders(e.Normalized, Channel2Fader, Crossfader, currentTime);
@@ -273,6 +276,19 @@ namespace DjStudio.Core.Tracklist
 
         public void StopAll(double currentTime)
         {
+            if (deck1.State == DeckPlayState.Candidate && (currentTime - deck1.CandidateStartSeconds >= minAudibleDuration))
+            {
+                deck1.ConfirmActive(currentTime, nextTrackId++);
+                confirmedTracks.Add(deck1.CurrentEntry);
+                OnTrackConfirmed?.Invoke(deck1.CurrentEntry);
+            }
+            if (deck2.State == DeckPlayState.Candidate && (currentTime - deck2.CandidateStartSeconds >= minAudibleDuration))
+            {
+                deck2.ConfirmActive(currentTime, nextTrackId++);
+                confirmedTracks.Add(deck2.CurrentEntry);
+                OnTrackConfirmed?.Invoke(deck2.CurrentEntry);
+            }
+
             var t1 = deck1.Terminate(currentTime);
             if (t1 != null) OnTrackCompleted?.Invoke(t1);
 

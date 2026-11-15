@@ -72,7 +72,7 @@ namespace DjStudio.Core.Session
             audioEngine.OnError += err => { LastError = err; };
             midiEngine = new Flx4MidiEngine(midiParser);
             midiEngine.OnError += err => { LastError = err; };
-            tracklistFsm.BindMidiParser(midiParser);
+            tracklistFsm.BindMidiParser(midiParser, () => CurrentRecordingSeconds);
         }
 
         public bool Start(string audioEndpoint, string outputDirectory, string sessionName, ExportOptions exportOptions)
@@ -118,6 +118,10 @@ namespace DjStudio.Core.Session
 
                 wavWriter = new ResilientWavWriter(tempWavPath, audioEngine.StreamInfo);
                 midiEngine.Start();
+
+                // Initialize starting fader state: Deck 1 active (100%), Deck 2 ready (0%), Crossfader center (50%)
+                midiParser.SetInitialFaderState(Midi14BitParser.Max14BitValue, 0, Midi14BitParser.Max14BitValue / 2);
+                tracklistFsm.UpdateFaders(midiParser.Channel1Normalized, midiParser.Channel2Normalized, midiParser.CrossfaderNormalized, 0.0);
 
                 isRecording = true;
                 isPaused = false;
@@ -208,6 +212,9 @@ namespace DjStudio.Core.Session
                 {
                     Thread.Sleep(10);
                 }
+
+                // Advance FSM with current recording audio time
+                tracklistFsm.Tick(CurrentRecordingSeconds);
 
                 // Checkpoint every 5 seconds
                 long now = Environment.TickCount64;

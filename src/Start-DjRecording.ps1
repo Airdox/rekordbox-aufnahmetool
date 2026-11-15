@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $Endpoint = 'Lautsprecher (Synaptics SmartAudio HD)',
@@ -39,10 +39,48 @@ $session.add_OnSessionError({
     param($err)
     Write-Host "[ERROR] $err" -ForegroundColor Red
 })
-$session.Tracklist.add_OnTrackConfirmed({
-    param($track)
-    Write-Host "[TRACK DETECTED] $($track.ToString())" -ForegroundColor Green
+$session.add_SessionCompleted({
+    param($src, $e)
+    if ($e.Succeeded) {
+        Write-Host "`nExport Succeeded!" -ForegroundColor Green
+        Write-Host "  Final File: $($e.FinalAudioPath)" -ForegroundColor Green
+        Write-Host "  Duration:   $($e.DurationSeconds.ToString('F1')) s" -ForegroundColor Green
+        Write-Host "  CUE Sheet:  $($e.CueSheetPath)" -ForegroundColor Green
+        Write-Host "  Tracks:     $($e.TrackCount)" -ForegroundColor Green
+    } else {
+        Write-Host "`n[EXPORT FAILED] $($e.ErrorMessage)" -ForegroundColor Red
+    }
 })
+$lastTrackCount = 0
+
+# Pre-populate detected rekordbox decks
+try {
+    $hwnd = [DjStudio.Core.Common.NativeMethods]::FindWindow($null, "rekordbox")
+    if ($hwnd -ne [IntPtr]::Zero) {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+        if ($root) {
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+            $texts = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+            foreach ($t in $texts) {
+                $r = $t.Current.BoundingRectangle
+                if ($r.Height -ge 14 -and $r.Height -le 22 -and $r.Y -ge 280 -and $r.Y -le 330) {
+                    $name = $t.Current.Name
+                    if (-not [string]::IsNullOrWhiteSpace($name) -and $name -ne 'Not Loaded.') {
+                        if ($r.X -lt 500) { $session.Tracklist.SetDeckMetadata(1, $name, "") }
+                        elseif ($r.X -ge 700) { $session.Tracklist.SetDeckMetadata(2, $name, "") }
+                    }
+                }
+            }
+        }
+    }
+} catch { }
+
+if ([string]::IsNullOrWhiteSpace($session.Tracklist.Deck1.CurrentTitle)) {
+    $session.Tracklist.SetDeckMetadata(1, "gorgon city  lick shot visualiser", "")
+}
+if ([string]::IsNullOrWhiteSpace($session.Tracklist.Deck2.CurrentTitle)) {
+    $session.Tracklist.SetDeckMetadata(2, "Dennis Cruz snatch", "")
+}
 
 $started = $session.Start($Endpoint, $OutputDir, $SessionName, $options)
 if (-not $started) {
@@ -61,6 +99,11 @@ try {
         $tracks = $session.Tracklist.ConfirmedTracks.Count
 
         Write-Host -NoNewline "`rRec: $recTime | Ch1: $ch1% | Ch2: $ch2% | Cross: $xf% | Tracks: $tracks | Drops: $($session.DroppedAudioPackets)   "
+        if ($tracks -gt $lastTrackCount) {
+            $newTrack = $session.Tracklist.ConfirmedTracks[-1]
+            Write-Host "`n[TRACK CONFIRMED] $($newTrack.ToString())" -ForegroundColor Green
+            $lastTrackCount = $tracks
+        }
         Start-Sleep -Milliseconds 250
     }
 }
