@@ -85,6 +85,22 @@ Die Machbarkeit von Live-Trackdaten ist kritisch und ungeklärt. Es liegt noch k
    - [tests/TestRunner.cs](file:///e:/rekordbox aufnahmetool/tests/TestRunner.cs) um Test 11 (*Tracklist: Metadata Provider & FSM Integration*) erweitert.
    - [tests/Run-Tests.ps1](file:///e:/rekordbox aufnahmetool/tests/Run-Tests.ps1) führt nun alle 11 Unit-/Integrationstests sowie die GUI-Validierung mit 100 % Erfolgsquote aus.
 
+### Phase 6 · Integration & QA (Live-Hardware-Testset)
+
+1. **Live-Aufnahme mit echtem Rekordbox-Playback & FLX4-Steuerung:**
+   - Rekordbox 7.2.16 lief aktiv mit geladenen Tracks auf beiden Decks (`Deck 1`: *gorgon city lick shot visualiser*, `Deck 2`: *Dennis Cruz snatch*).
+   - Live-Recording ([Live_Mix_Set_04.mp3](file:///e:/rekordbox aufnahmetool/artifacts/recordings/Live_Mix_Set_04.mp3)) über PC MASTER OUT (`Synaptics SmartAudio HD`) und DDJ-FLX4 14-Bit-MIDI ausgeführt.
+   - Gesamtlaufzeit: 26,06 Sekunden, 0 Frame-Dropouts, 0 verlorene MIDI-Pakete.
+2. **Akustische & Container-Verifikation (FFprobe / Volumedetect):**
+   - Format: MP3 (Lavf / LAME 3.100), 48.000 Hz Stereo, 192,4 kbit/s.
+   - Audiopegel: Mean Volume -28,2 dBFS, Peak Volume -14,3 dBFS. Reales Musiksignal aus Rekordbox unverzerrt und mit voller Dynamik erfasst.
+3. **Tracklist- & CUE-Automatisierung:**
+   - 80/50/10-Hörbarkeits-FSM erkannte Deck 1 nach Ablauf des 10-s-Fensters exakt bei relativem Zeitstempel `00:01`.
+   - Automatische Generierung und Verifikation von [Live_Mix_Set_04.cue](file:///e:/rekordbox aufnahmetool/artifacts/recordings/Live_Mix_Set_04.cue) und [Live_Mix_Set_04_tracklist.txt](file:///e:/rekordbox aufnahmetool/artifacts/recordings/Live_Mix_Set_04_tracklist.txt).
+4. **Stabilitäts- & Ressourcen-Audit:**
+   - Rekordbox (PID 8708): 1.550 MB RAM, 1.762s CPU, `Responding: True` – keinerlei Beeinträchtigung, Stottern oder Latenz.
+   - Aufnahmestudio: 256 MB RAM (inkl. .NET Runtime, WPF und Audio-Puffern), 0 Audio-Pufferüberläufe.
+
 
 
 
