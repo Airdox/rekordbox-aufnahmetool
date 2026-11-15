@@ -5,7 +5,7 @@ $scriptDir = $PSScriptRoot
 $srcDir = Join-Path $scriptDir '..\src'
 
 $files = @(
-    Get-ChildItem -Path $srcDir -Filter *.cs -Recurse | Select-Object -ExpandProperty FullName
+    Get-ChildItem -Path $srcDir -Filter *.cs -Recurse | Where-Object { $_.DirectoryName -notmatch "Launcher" } | Select-Object -ExpandProperty FullName
     Join-Path $scriptDir 'TestRunner.cs'
 )
 
