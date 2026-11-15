@@ -78,10 +78,19 @@ namespace DjStudio.Core.Session
             midiEngine = new Flx4MidiEngine(midiParser);
             midiEngine.OnError += err => { LastError = err; };
             tracklistFsm.BindMidiParser(midiParser, () => CurrentRecordingSeconds);
+            try
+            {
+                midiEngine.Start();
+            }
+            catch { }
         }
 
         public bool StartMonitoring(string audioEndpoint)
         {
+            if (!midiEngine.IsListening)
+            {
+                try { midiEngine.Start(); } catch { }
+            }
             if (audioEngine == null) return false;
             if (audioEngine.IsRunning) return true;
             try
@@ -158,10 +167,16 @@ namespace DjStudio.Core.Session
                 }
 
                 wavWriter = new ResilientWavWriter(tempWavPath, audioEngine.StreamInfo);
-                midiEngine.Start();
+                if (!midiEngine.IsListening)
+                {
+                    try { midiEngine.Start(); } catch { }
+                }
 
-                // Initialize starting fader state: Deck 1 active (100%), Deck 2 ready (0%), Crossfader center (50%)
-                midiParser.SetInitialFaderState(Midi14BitParser.Max14BitValue, 0, Midi14BitParser.Max14BitValue / 2);
+                // If user hasn't moved faders yet, initialize standard starting state (Deck 1 active, Deck 2 ready, Crossfader center)
+                if (!midiParser.HasUserMovedFaders)
+                {
+                    midiParser.SetInitialFaderState(Midi14BitParser.Max14BitValue, 0, Midi14BitParser.Max14BitValue / 2);
+                }
                 tracklistFsm.UpdateFaders(midiParser.Channel1Normalized, midiParser.Channel2Normalized, midiParser.CrossfaderNormalized, 0.0);
 
                 isRecording = true;
@@ -213,7 +228,7 @@ namespace DjStudio.Core.Session
             isPaused = false;
 
             audioEngine.Stop();
-            midiEngine.Stop();
+            // Keep midiEngine listening for continuous controller monitoring
 
             if (diskWriterThread != null && diskWriterThread.IsAlive)
             {

@@ -34,7 +34,11 @@ namespace DjStudio.Core.Midi
 
         public event Action<string> OnError;
 
-        public Flx4MidiEngine(Midi14BitParser parser = null)
+        public Flx4MidiEngine() : this(new Midi14BitParser())
+        {
+        }
+
+        public Flx4MidiEngine(Midi14BitParser parser)
         {
             this.parser = parser ?? new Midi14BitParser();
             this.callback = OnMidiMessage;

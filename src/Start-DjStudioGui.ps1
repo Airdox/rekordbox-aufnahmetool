@@ -12,8 +12,8 @@ Add-Type -AssemblyName System.Windows.Forms
 
 # Compile C# Core Engine
 $csFiles = Get-ChildItem -Path $srcDir -Filter *.cs -Recurse |
-    Where-Object { $_.DirectoryName -notmatch 'Launcher' } |
-    Select-Object -ExpandProperty FullName
+Where-Object { $_.DirectoryName -notmatch 'Launcher' } |
+Select-Object -ExpandProperty FullName
 Add-Type -Path $csFiles
 
 # Load MainWindow XAML
@@ -90,11 +90,11 @@ function Start-LiveMonitoring {
 }
 
 $endpointCombo.Add_SelectionChanged({
-    if (-not $session.IsRecording) {
-        $session.StopMonitoring()
-        Start-LiveMonitoring
-    }
-})
+        if (-not $session.IsRecording) {
+            $session.StopMonitoring()
+            Start-LiveMonitoring
+        }
+    })
 Start-LiveMonitoring
 
 # Tracklist Observable Collection
@@ -110,123 +110,125 @@ Update-DiskDisplay
 
 # Open Folder Dialog
 $openFolderBtn.Add_Click({
-    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.SelectedPath = $script:chosenOutputDir
-    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        $script:chosenOutputDir = $dialog.SelectedPath
-        Update-DiskDisplay
-    }
-})
+        $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+        $dialog.SelectedPath = $script:chosenOutputDir
+        if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+            $script:chosenOutputDir = $dialog.SelectedPath
+            Update-DiskDisplay
+        }
+    })
 
 # Track Confirmation Event Handler
 $session.Tracklist.add_OnTrackConfirmed({
-    param($entry)
-    $window.Dispatcher.Invoke([Action]{
-        $obj = [PSCustomObject]@{
-            Id = $entry.Id
-            TimeString = [TimeSpan]::FromSeconds($entry.StartSeconds).ToString('mm\:ss')
-            DeckString = "Deck $($entry.DeckNumber)"
-            Title = $entry.Title
-            Artist = $entry.Artist
-            StatusString = if ($entry.IsConfident) { "Hörbar (80%)" } else { "Prüfen" }
-        }
-        $trackItems.Add($obj)
-        $trackCountText.Text = "($($trackItems.Count) Tracks erkannt)"
+        param($entry)
+        $window.Dispatcher.Invoke([Action] {
+                $obj = [PSCustomObject]@{
+                    Id           = $entry.Id
+                    TimeString   = [TimeSpan]::FromSeconds($entry.StartSeconds).ToString('mm\:ss')
+                    DeckString   = "Deck $($entry.DeckNumber)"
+                    Title        = $entry.Title
+                    Artist       = $entry.Artist
+                    StatusString = if ($entry.IsConfident) { "Hörbar (80%)" } else { "Prüfen" }
+                }
+                $trackItems.Add($obj)
+                $trackCountText.Text = "($($trackItems.Count) Tracks erkannt)"
+            })
     })
-})
 
 # Session Completed Event Handler
 $session.add_SessionCompleted({
-    param($src, $e)
-    $window.Dispatcher.Invoke([Action]{
-        $recordButton.IsEnabled = $true
-        $pauseButton.IsEnabled = $false
-        $stopButton.IsEnabled = $false
-        $endpointCombo.IsEnabled = $true
-        $formatCombo.IsEnabled = $true
+        param($src, $e)
+        $window.Dispatcher.Invoke([Action] {
+                $recordButton.IsEnabled = $true
+                $pauseButton.IsEnabled = $false
+                $stopButton.IsEnabled = $false
+                $endpointCombo.IsEnabled = $true
+                $formatCombo.IsEnabled = $true
 
-        if ($e.Succeeded) {
-            $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($e.FinalAudioPath))"
-            $audibilityText.Text = "FERTIG"
-            $audibilityText.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))
-            [System.Windows.MessageBox]::Show("Aufnahme erfolgreich abgeschlossen und validiert!`n`nDatei: $($e.FinalAudioPath)`nDauer: $([TimeSpan]::FromSeconds($e.DurationSeconds).ToString('hh\:mm\:ss'))`nErkannte Tracks: $($e.TrackCount)", "Aufnahme beendet", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
-        } else {
-            $statusMsgText.Text = "❌ Fehler: $($e.ErrorMessage)"
-            [System.Windows.MessageBox]::Show("Fehler beim Export: $($e.ErrorMessage)", "Exportfehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
-        }
-        Start-LiveMonitoring
+                if ($e.Succeeded) {
+                    $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($e.FinalAudioPath))"
+                    $audibilityText.Text = "FERTIG"
+                    $audibilityText.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))
+                    [System.Windows.MessageBox]::Show("Aufnahme erfolgreich abgeschlossen und validiert!`n`nDatei: $($e.FinalAudioPath)`nDauer: $([TimeSpan]::FromSeconds($e.DurationSeconds).ToString('hh\:mm\:ss'))`nErkannte Tracks: $($e.TrackCount)", "Aufnahme beendet", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                }
+                else {
+                    $statusMsgText.Text = "❌ Fehler: $($e.ErrorMessage)"
+                    [System.Windows.MessageBox]::Show("Fehler beim Export: $($e.ErrorMessage)", "Exportfehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                }
+                Start-LiveMonitoring
+            })
     })
-})
 
 # Record Button Click
 $recordButton.Add_Click({
-    if ($session.IsRecording) { return }
+        if ($session.IsRecording) { return }
 
-    $selectedEndpoint = $null
-    if ($endpointCombo.SelectedItem) {
-        $selectedEndpoint = $endpointCombo.SelectedItem.Tag
-    }
+        $selectedEndpoint = $null
+        if ($endpointCombo.SelectedItem) {
+            $selectedEndpoint = $endpointCombo.SelectedItem.Tag
+        }
 
-    $fmt = 'mp3'
-    $bitrate = '192k'
-    if ($formatCombo.SelectedItem) {
-        $tag = $formatCombo.SelectedItem.Tag
-        if ($tag -eq 'mp3_320') { $fmt = 'mp3'; $bitrate = '320k' }
-        elseif ($tag -eq 'flac') { $fmt = 'flac' }
-        elseif ($tag -eq 'wav') { $fmt = 'wav' }
-    }
+        $fmt = 'mp3'
+        $bitrate = '192k'
+        if ($formatCombo.SelectedItem) {
+            $tag = $formatCombo.SelectedItem.Tag
+            if ($tag -eq 'mp3_320') { $fmt = 'mp3'; $bitrate = '320k' }
+            elseif ($tag -eq 'flac') { $fmt = 'flac' }
+            elseif ($tag -eq 'wav') { $fmt = 'wav' }
+        }
 
-    $options = [DjStudio.Core.Export.ExportOptions]@{
-        TargetFormat = $fmt
-        Mp3Bitrate = $bitrate
-        OutputDirectory = $script:chosenOutputDir
-        OutputBaseName = "DJ_Set_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
-        PreserveSourceWav = $true
-    }
+        $options = [DjStudio.Core.Export.ExportOptions]@{
+            TargetFormat      = $fmt
+            Mp3Bitrate        = $bitrate
+            OutputDirectory   = $script:chosenOutputDir
+            OutputBaseName    = "DJ_Set_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+            PreserveSourceWav = $true
+        }
 
-    $started = $session.Start($selectedEndpoint, $script:chosenOutputDir, $options.OutputBaseName, $options)
-    if (-not $started) {
-        [System.Windows.MessageBox]::Show("Aufnahmestart fehlgeschlagen: $($session.LastError)", "Aufnahmefehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
-        return
-    }
+        $started = $session.Start($selectedEndpoint, $script:chosenOutputDir, $options.OutputBaseName, $options)
+        if (-not $started) {
+            [System.Windows.MessageBox]::Show("Aufnahmestart fehlgeschlagen: $($session.LastError)", "Aufnahmefehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            return
+        }
 
-    $recordButton.IsEnabled = $false
-    $pauseButton.IsEnabled = $true
-    $stopButton.IsEnabled = $true
-    $endpointCombo.IsEnabled = $false
-    $formatCombo.IsEnabled = $false
+        $recordButton.IsEnabled = $false
+        $pauseButton.IsEnabled = $true
+        $stopButton.IsEnabled = $true
+        $endpointCombo.IsEnabled = $false
+        $formatCombo.IsEnabled = $false
 
-    $statusMsgText.Text = "● Aufnahme läuft · Synaptics Loopback & FLX4 aktiv"
-    $audibilityText.Text = "AUFNAHME"
-    $audibilityText.Foreground = [System.Windows.Media.Brushes]::Red
-})
+        $statusMsgText.Text = "● Aufnahme läuft · Synaptics Loopback & FLX4 aktiv"
+        $audibilityText.Text = "AUFNAHME"
+        $audibilityText.Foreground = [System.Windows.Media.Brushes]::Red
+    })
 
 # Pause Button Click
 $pauseButton.Add_Click({
-    if (-not $session.IsRecording) { return }
-    if ($session.IsPaused) {
-        $session.Resume()
-        $pauseButton.Content = "❚❚ PAUSE"
-        $statusMsgText.Text = "● Aufnahme fortgesetzt"
-    } else {
-        $session.Pause()
-        $pauseButton.Content = "▶ WEITER"
-        $statusMsgText.Text = "❚❚ Aufnahme pausiert"
-    }
-})
+        if (-not $session.IsRecording) { return }
+        if ($session.IsPaused) {
+            $session.Resume()
+            $pauseButton.Content = "❚❚ PAUSE"
+            $statusMsgText.Text = "● Aufnahme fortgesetzt"
+        }
+        else {
+            $session.Pause()
+            $pauseButton.Content = "▶ WEITER"
+            $statusMsgText.Text = "❚❚ Aufnahme pausiert"
+        }
+    })
 
 # Stop Button Click
 $stopButton.Add_Click({
-    if (-not $session.IsRecording) { return }
-    $statusMsgText.Text = "■ Stoppe Aufnahme & kodiere Zielformat..."
-    $recordButton.IsEnabled = $false
-    $pauseButton.IsEnabled = $false
-    $stopButton.IsEnabled = $false
+        if (-not $session.IsRecording) { return }
+        $statusMsgText.Text = "■ Stoppe Aufnahme & kodiere Zielformat..."
+        $recordButton.IsEnabled = $false
+        $pauseButton.IsEnabled = $false
+        $stopButton.IsEnabled = $false
 
-    [System.Threading.ThreadPool]::QueueUserWorkItem([System.Threading.WaitCallback]{
-        $session.Stop()
+        [System.Threading.ThreadPool]::QueueUserWorkItem([System.Threading.WaitCallback] {
+                $session.Stop()
+            })
     })
-})
 
 # Waveform history (Dual-channel split stereo)
 $script:waveformHistoryL = New-Object System.Collections.Generic.List[double]
@@ -236,108 +238,108 @@ $script:waveformHistoryR = New-Object System.Collections.Generic.List[double]
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(50)
 $timer.Add_Tick({
-    if ($session.IsRecording) {
-        $timeText.Text = [TimeSpan]::FromSeconds($session.CurrentRecordingSeconds).ToString('hh\:mm\:ss')
-    }
+        if ($session.IsRecording) {
+            $timeText.Text = [TimeSpan]::FromSeconds($session.CurrentRecordingSeconds).ToString('hh\:mm\:ss')
+        }
 
-    # MIDI Fader updates
-    $ch1 = $session.Midi.Channel1Normalized
-    $ch2 = $session.Midi.Channel2Normalized
-    $xf = $session.Midi.CrossfaderNormalized
+        # MIDI Fader updates
+        $ch1 = $session.Midi.Channel1Normalized
+        $ch2 = $session.Midi.Channel2Normalized
+        $xf = $session.Midi.CrossfaderNormalized
 
-    $ch1FaderBar.Value = $ch1 * 100.0
-    $ch1FaderText.Text = "$([Math]::Round($ch1 * 100)) %"
+        $ch1FaderBar.Value = $ch1 * 100.0
+        $ch1FaderText.Text = "$([Math]::Round($ch1 * 100)) %"
 
-    $ch2FaderBar.Value = $ch2 * 100.0
-    $ch2FaderText.Text = "$([Math]::Round($ch2 * 100)) %"
+        $ch2FaderBar.Value = $ch2 * 100.0
+        $ch2FaderText.Text = "$([Math]::Round($ch2 * 100)) %"
 
-    $crossfaderBar.Value = $xf * 100.0
-    $crossfaderText.Text = if ($xf -lt 0.40) { "Links (Deck 1)" } elseif ($xf -gt 0.60) { "Rechts (Deck 2)" } else { "Mitte" }
+        $crossfaderBar.Value = $xf * 100.0
+        $crossfaderText.Text = if ($xf -lt 0.40) { "Links (Deck 1)" } elseif ($xf -gt 0.60) { "Rechts (Deck 2)" } else { "Mitte" }
 
-    # Audibility badge
-    if ($session.IsRecording) {
-        $d1 = $session.Tracklist.Deck1.State -eq [DjStudio.Core.Tracklist.DeckPlayState]::ActivePlaying
-        $d2 = $session.Tracklist.Deck2.State -eq [DjStudio.Core.Tracklist.DeckPlayState]::ActivePlaying
-        if ($d1 -and $d2) { $audibilityText.Text = "DECK 1 & 2 HÖRBAR" }
-        elseif ($d1) { $audibilityText.Text = "DECK 1 HÖRBAR" }
-        elseif ($d2) { $audibilityText.Text = "DECK 2 HÖRBAR" }
-        else { $audibilityText.Text = "ÜBERGANG / DROPOUT" }
-    }
+        # Audibility badge
+        if ($session.IsRecording) {
+            $d1 = $session.Tracklist.Deck1.State -eq [DjStudio.Core.Tracklist.DeckPlayState]::ActivePlaying
+            $d2 = $session.Tracklist.Deck2.State -eq [DjStudio.Core.Tracklist.DeckPlayState]::ActivePlaying
+            if ($d1 -and $d2) { $audibilityText.Text = "DECK 1 & 2 HÖRBAR" }
+            elseif ($d1) { $audibilityText.Text = "DECK 1 HÖRBAR" }
+            elseif ($d2) { $audibilityText.Text = "DECK 2 HÖRBAR" }
+            else { $audibilityText.Text = "ÜBERGANG / DROPOUT" }
+        }
 
-    # Real Audio Stereo Meters (Left & Right Channels directly from WASAPI incoming audio stream)
-    $peakL = $session.PeakLeftDbfs
-    $peakR = $session.PeakRightDbfs
+        # Real Audio Stereo Meters (Left & Right Channels directly from WASAPI incoming audio stream)
+        $peakL = $session.PeakLeftDbfs
+        $peakR = $session.PeakRightDbfs
 
-    $lvl1 = if ($peakL -gt -60.0) { $peakL } else { -60.0 }
-    $lvl2 = if ($peakR -gt -60.0) { $peakR } else { -60.0 }
+        $lvl1 = if ($peakL -gt -60.0) { $peakL } else { -60.0 }
+        $lvl2 = if ($peakR -gt -60.0) { $peakR } else { -60.0 }
 
-    $meterLeftBar.Value = $lvl1
-    $meterRightBar.Value = $lvl2
-    $meterLeftText.Text = if ($lvl1 -le -59.0) { "-inf dB" } else { "$($lvl1.ToString('F1')) dB" }
-    $meterRightText.Text = if ($lvl2 -le -59.0) { "-inf dB" } else { "$($lvl2.ToString('F1')) dB" }
+        $meterLeftBar.Value = $lvl1
+        $meterRightBar.Value = $lvl2
+        $meterLeftText.Text = if ($lvl1 -le -59.0) { "-inf dB" } else { "$($lvl1.ToString('F1')) dB" }
+        $meterRightText.Text = if ($lvl2 -le -59.0) { "-inf dB" } else { "$($lvl2.ToString('F1')) dB" }
 
-    # Dual-Channel Stereo Waveform Strip (Upper = Left Channel Cyan, Lower = Right Channel Emerald)
-    $normL = [Math]::Clamp(($lvl1 + 60.0) / 60.0, 0.02, 1.0)
-    $normR = [Math]::Clamp(($lvl2 + 60.0) / 60.0, 0.02, 1.0)
+        # Dual-Channel Stereo Waveform Strip (Upper = Left Channel Cyan, Lower = Right Channel Emerald)
+        $normL = [Math]::Clamp(($lvl1 + 60.0) / 60.0, 0.02, 1.0)
+        $normR = [Math]::Clamp(($lvl2 + 60.0) / 60.0, 0.02, 1.0)
 
-    $script:waveformHistoryL.Add($normL)
-    $script:waveformHistoryR.Add($normR)
-    if ($script:waveformHistoryL.Count -gt 120) {
-        $script:waveformHistoryL.RemoveAt(0)
-        $script:waveformHistoryR.RemoveAt(0)
-    }
+        $script:waveformHistoryL.Add($normL)
+        $script:waveformHistoryR.Add($normR)
+        if ($script:waveformHistoryL.Count -gt 120) {
+            $script:waveformHistoryL.RemoveAt(0)
+            $script:waveformHistoryR.RemoveAt(0)
+        }
 
-    $w = $waveformCanvas.ActualWidth
-    $h = $waveformCanvas.ActualHeight
-    if ($w -gt 0 -and $h -gt 0) {
-        $waveformCanvas.Children.Clear()
-        $bw = $w / 120.0
-        $halfH = $h / 2.0
+        $w = $waveformCanvas.ActualWidth
+        $h = $waveformCanvas.ActualHeight
+        if ($w -gt 0 -and $h -gt 0) {
+            $waveformCanvas.Children.Clear()
+            $bw = $w / 120.0
+            $halfH = $h / 2.0
 
-        # Center dividing baseline
-        $centerLine = New-Object System.Windows.Shapes.Line
-        $centerLine.X1 = 0; $centerLine.Y1 = $halfH
-        $centerLine.X2 = $w; $centerLine.Y2 = $halfH
-        $centerLine.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 255, 255, 255))
-        $centerLine.StrokeThickness = 1
-        [void]$waveformCanvas.Children.Add($centerLine)
+            # Center dividing baseline
+            $centerLine = New-Object System.Windows.Shapes.Line
+            $centerLine.X1 = 0; $centerLine.Y1 = $halfH
+            $centerLine.X2 = $w; $centerLine.Y2 = $halfH
+            $centerLine.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 255, 255, 255))
+            $centerLine.StrokeThickness = 1
+            [void]$waveformCanvas.Children.Add($centerLine)
 
-        $brushL = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(6, 182, 212))   # Cyan (Left)
-        $brushR = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))  # Emerald (Right)
+            $brushL = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(6, 182, 212))   # Cyan (Left)
+            $brushR = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))  # Emerald (Right)
 
-        for ($i = 0; $i -lt $script:waveformHistoryL.Count; $i++) {
-            $x = $i * $bw
-            $barW = [Math]::Max(1.0, $bw - 1.0)
+            for ($i = 0; $i -lt $script:waveformHistoryL.Count; $i++) {
+                $x = $i * $bw
+                $barW = [Math]::Max(1.0, $bw - 1.0)
 
-            # Left Channel: extends upwards from center baseline
-            $barHL = $script:waveformHistoryL[$i] * ($halfH - 1.0)
-            if ($barHL -gt 1.0) {
-                $rectL = New-Object System.Windows.Shapes.Rectangle
-                $rectL.Width = $barW
-                $rectL.Height = $barHL
-                $rectL.Fill = $brushL
-                [System.Windows.Controls.Canvas]::SetLeft($rectL, $x)
-                [System.Windows.Controls.Canvas]::SetTop($rectL, $halfH - $barHL)
-                [void]$waveformCanvas.Children.Add($rectL)
-            }
+                # Left Channel: extends upwards from center baseline
+                $barHL = $script:waveformHistoryL[$i] * ($halfH - 1.0)
+                if ($barHL -gt 1.0) {
+                    $rectL = New-Object System.Windows.Shapes.Rectangle
+                    $rectL.Width = $barW
+                    $rectL.Height = $barHL
+                    $rectL.Fill = $brushL
+                    [System.Windows.Controls.Canvas]::SetLeft($rectL, $x)
+                    [System.Windows.Controls.Canvas]::SetTop($rectL, $halfH - $barHL)
+                    [void]$waveformCanvas.Children.Add($rectL)
+                }
 
-            # Right Channel: extends downwards from center baseline
-            $barHR = $script:waveformHistoryR[$i] * ($halfH - 1.0)
-            if ($barHR -gt 1.0) {
-                $rectR = New-Object System.Windows.Shapes.Rectangle
-                $rectR.Width = $barW
-                $rectR.Height = $barHR
-                $rectR.Fill = $brushR
-                [System.Windows.Controls.Canvas]::SetLeft($rectR, $x)
-                [System.Windows.Controls.Canvas]::SetTop($rectR, $halfH)
-                [void]$waveformCanvas.Children.Add($rectR)
+                # Right Channel: extends downwards from center baseline
+                $barHR = $script:waveformHistoryR[$i] * ($halfH - 1.0)
+                if ($barHR -gt 1.0) {
+                    $rectR = New-Object System.Windows.Shapes.Rectangle
+                    $rectR.Width = $barW
+                    $rectR.Height = $barHR
+                    $rectR.Fill = $brushR
+                    [System.Windows.Controls.Canvas]::SetLeft($rectR, $x)
+                    [System.Windows.Controls.Canvas]::SetTop($rectR, $halfH)
+                    [void]$waveformCanvas.Children.Add($rectR)
+                }
             }
         }
-    }
 
-    $bufPct = if ($session.Audio.RingBuffer.Capacity -gt 0) { [int]($session.Audio.RingBuffer.Count * 100 / $session.Audio.RingBuffer.Capacity) } else { 0 }
-    $dropoutText.Text = "Dropouts: $($session.DroppedAudioPackets) | Puffer: $bufPct%"
-})
+        $bufPct = if ($session.Audio.RingBuffer.Capacity -gt 0) { [int]($session.Audio.RingBuffer.Count * 100 / $session.Audio.RingBuffer.Capacity) } else { 0 }
+        $dropoutText.Text = "Dropouts: $($session.DroppedAudioPackets) | Puffer: $bufPct%"
+    })
 $timer.Start()
 
 # Mini-Editor Launcher
@@ -353,10 +355,10 @@ function Show-MiniEditor {
 
     $editorWin.FindName("CloseButton").Add_Click({ $editorWin.Close() })
     $editorWin.FindName("ExportCueButton").Add_Click({
-        $cueFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Set.cue")
-        [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", $session.Tracklist.ConfirmedTracks)
-        [System.Windows.MessageBox]::Show("CUE-Sheet exportiert nach:`n$cueFile", "CUE Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
-    })
+            $cueFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Set.cue")
+            [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", $session.Tracklist.ConfirmedTracks)
+            [System.Windows.MessageBox]::Show("CUE-Sheet exportiert nach:`n$cueFile", "CUE Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+        })
 
     [void]$editorWin.ShowDialog()
 }
@@ -367,41 +369,42 @@ $exportTracklistBtn.Add_Click({ Show-MiniEditor })
 $metaTimer = New-Object System.Windows.Threading.DispatcherTimer
 $metaTimer.Interval = [TimeSpan]::FromSeconds(1)
 $metaTimer.Add_Tick({
-    try {
-        $hwnd = [DjStudio.Core.Common.NativeMethods]::FindWindow($null, "rekordbox")
-        if ($hwnd -eq [IntPtr]::Zero -or -not [DjStudio.Core.Common.NativeMethods]::IsWindowVisible($hwnd)) { return }
+        try {
+            $hwnd = [DjStudio.Core.Common.NativeMethods]::FindWindow($null, "rekordbox")
+            if ($hwnd -eq [IntPtr]::Zero -or -not [DjStudio.Core.Common.NativeMethods]::IsWindowVisible($hwnd)) { return }
 
-        $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
-        if (-not $root) { return }
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+            if (-not $root) { return }
 
-        $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
-        $texts = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+            $texts = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
 
-        $d1 = $null; $d2 = $null
-        foreach ($t in $texts) {
-            $r = $t.Current.BoundingRectangle
-            if ($r.Height -ge 14 -and $r.Height -le 22 -and $r.Y -ge 280 -and $r.Y -le 330) {
-                $name = $t.Current.Name
-                if (-not [string]::IsNullOrWhiteSpace($name) -and $name -ne 'Not Loaded.') {
-                    if ($r.X -lt 500 -and -not $d1) { $d1 = $name }
-                    elseif ($r.X -ge 700 -and -not $d2) { $d2 = $name }
+            $d1 = $null; $d2 = $null
+            foreach ($t in $texts) {
+                $r = $t.Current.BoundingRectangle
+                if ($r.Height -ge 14 -and $r.Height -le 22 -and $r.Y -ge 280 -and $r.Y -le 330) {
+                    $name = $t.Current.Name
+                    if (-not [string]::IsNullOrWhiteSpace($name) -and $name -ne 'Not Loaded.') {
+                        if ($r.X -lt 500 -and -not $d1) { $d1 = $name }
+                        elseif ($r.X -ge 700 -and -not $d2) { $d2 = $name }
+                    }
                 }
             }
-        }
 
-        if ($d1) { $session.Tracklist.SetDeckMetadata(1, $d1, "") }
-        if ($d2) { $session.Tracklist.SetDeckMetadata(2, $d2, "") }
-    } catch {
-        # Silent exception handling during window minimisation/redrawing
-    }
-})
+            if ($d1) { $session.Tracklist.SetDeckMetadata(1, $d1, "") }
+            if ($d2) { $session.Tracklist.SetDeckMetadata(2, $d2, "") }
+        }
+        catch {
+            # Silent exception handling during window minimisation/redrawing
+        }
+    })
 $metaTimer.Start()
 
 $window.Add_Closed({
-    $timer.Stop()
-    $metaTimer.Stop()
-    $session.Dispose()
-})
+        $timer.Stop()
+        $metaTimer.Stop()
+        $session.Dispose()
+    })
 
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "DJ RECORDING STUDIO · GUI GESTARTET" -ForegroundColor Cyan

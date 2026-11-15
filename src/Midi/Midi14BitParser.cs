@@ -62,7 +62,13 @@ namespace DjStudio.Core.Midi
         public double Channel2Normalized => (double)Channel2Value / Max14BitValue;
         public double CrossfaderNormalized => (double)CrossfaderValue / Max14BitValue;
 
-        public Midi14BitParser(int hysteresisThreshold = 16) // ~0.1% hysteresis
+        public bool HasUserMovedFaders => lastRawValues[0] >= 0 || lastRawValues[1] >= 0 || lastRawValues[2] >= 0;
+
+        public Midi14BitParser() : this(16)
+        {
+        }
+
+        public Midi14BitParser(int hysteresisThreshold)
         {
             hysteresisDelta = Math.Max(0, hysteresisThreshold);
         }
@@ -118,24 +124,37 @@ namespace DjStudio.Core.Midi
 
             if (data1 == msbController)
             {
-                pendingMsb[faderIdx] = (int)(data2 & 0x7F);
+                int msb = (int)(data2 & 0x7F);
+                pendingMsb[faderIdx] = msb;
+
+                int currentLsb = (lastRawValues[faderIdx] >= 0) ? (lastRawValues[faderIdx] & 0x7F) : 0;
+                int raw14 = (msb << 7) | currentLsb;
+                if (msb == 127) raw14 = Max14BitValue;
+
+                int prev = lastRawValues[faderIdx];
+                if (prev < 0 || Math.Abs(raw14 - prev) >= hysteresisDelta || raw14 == 0 || raw14 == Max14BitValue)
+                {
+                    lastRawValues[faderIdx] = raw14;
+                    double norm = (double)raw14 / Max14BitValue;
+                    FaderMoved?.Invoke(this, new FaderMoveEventArgs(fader, raw14, norm, qpcTicks));
+                }
             }
             else if (data1 == lsbController)
             {
-                if (pendingMsb[faderIdx].HasValue)
-                {
-                    int msb = pendingMsb[faderIdx].Value;
-                    int lsb = (int)(data2 & 0x7F);
-                    int raw14 = (msb << 7) | lsb;
-                    pendingMsb[faderIdx] = null;
+                int lsb = (int)(data2 & 0x7F);
+                int currentMsb = pendingMsb[faderIdx].HasValue
+                    ? pendingMsb[faderIdx].Value
+                    : ((lastRawValues[faderIdx] >= 0) ? (lastRawValues[faderIdx] >> 7) : 0);
 
-                    int prev = lastRawValues[faderIdx];
-                    if (prev < 0 || Math.Abs(raw14 - prev) >= hysteresisDelta || raw14 == 0 || raw14 == Max14BitValue)
-                    {
-                        lastRawValues[faderIdx] = raw14;
-                        double norm = (double)raw14 / Max14BitValue;
-                        FaderMoved?.Invoke(this, new FaderMoveEventArgs(fader, raw14, norm, qpcTicks));
-                    }
+                int raw14 = (currentMsb << 7) | lsb;
+                if (currentMsb == 127 && lsb >= 120) raw14 = Max14BitValue;
+
+                int prev = lastRawValues[faderIdx];
+                if (prev < 0 || Math.Abs(raw14 - prev) >= hysteresisDelta || raw14 == 0 || raw14 == Max14BitValue)
+                {
+                    lastRawValues[faderIdx] = raw14;
+                    double norm = (double)raw14 / Max14BitValue;
+                    FaderMoved?.Invoke(this, new FaderMoveEventArgs(fader, raw14, norm, qpcTicks));
                 }
             }
         }
