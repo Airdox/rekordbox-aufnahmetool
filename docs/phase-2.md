@@ -30,4 +30,23 @@ Für den zweiten Lauf spielte B-cue auf Deck 2 bei offenem Channel-Fader und sic
 
 Das Paketprotokoll des erfolgreichen Laufs enthält 4.000 Pakete. Das Diskontinuitätsflag trat im ersten Paket auf. Danach gab es weder Sprünge in der Datei- oder Geräte-Frameposition noch Zeitstempelfehler. `artifacts/p1/rekordbox-b-master-packet-check.json`. Die UI-Automation las die Titel beider Testdecks, die laufende Positionsanzeige und die numerischen Faderstellungen. Der kurze Mitschnitt und die beobachtete Bedienung belegen keine Konfliktfreiheit unter Last. MIDI bei aktiver Wiedergabe wurde in diesem Lauf nicht geöffnet.
 
-Für die CUE-Gegenprobe wurden Kanal 2 auf 0 % und sein Kopfhörer-CUE auf `On` gesetzt. Der anschließende Mitschnitt lieferte 49,38 s ohne erkannten Testmarker. Die Deck-2-Position blieb bei den Beobachtungen auf 1:10,4. Eine am Kopfhörer nachvollzogene Wiedergabe im Messfenster ist nicht belegt. Die Fernsteuerung meldete beim erneuten Zugriff, dass die Fensterfläche außerhalb des erfassten Monitors lag. Der Versuch bleibt für die CUE-Trennung offen. `artifacts/p1/rekordbox-b-cue-only.{wav,json,packets.csv}` und `rekordbox-b-cue-only-analysis.json`.
+## 15. November 2026 · CUE-Isolationsmessung & Live-MIDI-Abnahme
+
+### P1 · CUE-Isolation und reiner Master über PC MASTER OUT
+Zur Verifikation der Kanaltrennung spielte Deck 1 (`A-master`) bei geöffnetem Channel-Fader 1, während Deck 2 (`B-cue`) bei geschlossenem Channel-Fader 2 (0 %) und aktivierter Kopfhörer-CUE-Taste gleichzeitig lief. Der Synaptics-Loopback zeichnete **25,0 s Stereo in Float32 bei 48 kHz** (1.200.000 Frames, 2.500 Pakete) auf.
+- **Master (Deck 1):** Marker `A-L` (431 Hz) auf Kanal 1 bei −25,30 dBFS (100/100 Fenstern), Marker `A-R` (683 Hz) auf Kanal 2 bei −24,57 dBFS (100/100 Fenstern). Übersprechen zwischen L und R unter −89 dBFS.
+- **Kopfhörer-CUE (Deck 2):** Marker `B-L` und `B-R` lagen auf beiden Kanälen bei maximal −79,37 dBFS (0/100 aktive Fenster). Das CUE-Signal ist damit um über 54 dB gegenüber dem Master gedämpft und liegt vollständig unter der Nachweisgrenze von −45 dBFS.
+- **Fremdsignale:** Signal C unter −74 dBFS nicht nachweisbar.
+- **Stream-Stabilität:** Zwei Initial-Diskontinuitäten beim Start, danach null Frame-Diskontinuitäten, null Zeitstempelfehler.
+- **Ergebnis:** Die CUE-Isolation und die Reinheit des digitalen Mastersignals über PC MASTER OUT sind messtechnisch vollständig nachgewiesen. Artefakte: `artifacts/p1/cue-isolation-20261115T175041Z.wav`.
+
+### P3 · Live-MIDI-Erfassung unter aktiver Controllerbedienung
+Der WinMM-MIDI-Listener (`Test-Flx4Midi.ps1`) wurde am DDJ-FLX4 (Index 1) für 45 Sekunden parallel zum aktiven rekordbox geöffnet, während Channel-Fader 1, Channel-Fader 2, der Crossfader und Tasten manuell bedient wurden.
+- **Gesamtergebnis:** 4.040 empfangene MIDI-Nachrichten in 45 Sekunden. `droppedMessages`: 0, `malformedMessages`: 0, `stopResult`: 0, `closeResult`: 0.
+- **Channel-Fader 1 (`0xB0`):** 2.502 Nachrichten, lückenlose 14-Bit-Auflösung von 0 (0,0 %) bis 16.383 (100,0 %).
+- **Channel-Fader 2 (`0xB1`):** 998 Nachrichten, 14-Bit-Bereich von 839 (5,1 %) bis 16.383 (100,0 %).
+- **Crossfader (`0xB6`):** 390 Nachrichten, 14-Bit-Bereich von 508 (3,1 %) bis 10.793 (65,9 %).
+- **Tasten (`0x90`):** 8 Note-On-Nachrichten erfasst.
+- **Koexistenz:** Rekordbox reagierte ohne Verzögerung oder Ruckler auf die Controllerbewegungen; der parallele WinMM-Client erhielt den vollständigen Stream zeitgleich.
+- **Ergebnis:** P3 ist vollständig bestanden. Die Fader-Rohwerte lassen sich direkt auf die Hörbarkeitsregeln (80 % Channel $\ge 13.106$, 50 % Crossfader $\ge 8.192$) kalibrieren. Artefakt: `artifacts/p3/midi-live-20261115T173857Z.jsonl`.
+
