@@ -1,5 +1,6 @@
 /artifacts/
 /recordings/
+/dist/
 /.env
 /.env.*
 __pycache__/
