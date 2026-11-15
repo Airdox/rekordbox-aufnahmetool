@@ -78,6 +78,25 @@ if ($endpointCombo.Items.Count -gt 0) {
     $endpointCombo.SelectedIndex = $selectedIdx
 }
 
+# Live Audio Monitoring (Real Stereo Metering before & during recording)
+function Start-LiveMonitoring {
+    if (-not $session.IsRecording) {
+        $selectedItem = $endpointCombo.SelectedItem
+        if ($selectedItem) {
+            $ep = $selectedItem.Tag
+            [void]$session.StartMonitoring($ep)
+        }
+    }
+}
+
+$endpointCombo.Add_SelectionChanged({
+    if (-not $session.IsRecording) {
+        $session.StopMonitoring()
+        Start-LiveMonitoring
+    }
+})
+Start-LiveMonitoring
+
 # Tracklist Observable Collection
 $trackItems = New-Object System.Collections.ObjectModel.ObservableCollection[object]
 $trackListView.ItemsSource = $trackItems
@@ -129,12 +148,13 @@ $session.add_SessionCompleted({
         if ($e.Succeeded) {
             $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($e.FinalAudioPath))"
             $audibilityText.Text = "FERTIG"
-            $audibilityText.Foreground = [System.Windows.Media.Brushes]::Emerald
+            $audibilityText.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))
             [System.Windows.MessageBox]::Show("Aufnahme erfolgreich abgeschlossen und validiert!`n`nDatei: $($e.FinalAudioPath)`nDauer: $([TimeSpan]::FromSeconds($e.DurationSeconds).ToString('hh\:mm\:ss'))`nErkannte Tracks: $($e.TrackCount)", "Aufnahme beendet", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         } else {
             $statusMsgText.Text = "❌ Fehler: $($e.ErrorMessage)"
             [System.Windows.MessageBox]::Show("Fehler beim Export: $($e.ErrorMessage)", "Exportfehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
+        Start-LiveMonitoring
     })
 })
 
@@ -208,8 +228,9 @@ $stopButton.Add_Click({
     })
 })
 
-# Waveform history
-$script:waveformHistory = New-Object System.Collections.Generic.List[double]
+# Waveform history (Dual-channel split stereo)
+$script:waveformHistoryL = New-Object System.Collections.Generic.List[double]
+$script:waveformHistoryR = New-Object System.Collections.Generic.List[double]
 
 # 50ms (20Hz) UI Refresh Timer
 $timer = New-Object System.Windows.Threading.DispatcherTimer
@@ -243,37 +264,79 @@ $timer.Add_Tick({
         else { $audibilityText.Text = "ÜBERGANG / DROPOUT" }
     }
 
-    # Meters
-    $lvl1 = if ($session.IsRecording) { [Math]::Max(-60.0, -25.0 + ($ch1 * 15.0) - (1.0 - $ch1) * 30.0) } else { -60.0 }
-    $lvl2 = if ($session.IsRecording) { [Math]::Max(-60.0, -24.0 + ($ch2 * 15.0) - (1.0 - $ch2) * 30.0) } else { -60.0 }
+    # Real Audio Stereo Meters (Left & Right Channels directly from WASAPI incoming audio stream)
+    $peakL = $session.PeakLeftDbfs
+    $peakR = $session.PeakRightDbfs
+
+    $lvl1 = if ($peakL -gt -60.0) { $peakL } else { -60.0 }
+    $lvl2 = if ($peakR -gt -60.0) { $peakR } else { -60.0 }
+
     $meterLeftBar.Value = $lvl1
     $meterRightBar.Value = $lvl2
     $meterLeftText.Text = if ($lvl1 -le -59.0) { "-inf dB" } else { "$($lvl1.ToString('F1')) dB" }
     $meterRightText.Text = if ($lvl2 -le -59.0) { "-inf dB" } else { "$($lvl2.ToString('F1')) dB" }
 
-    # Waveform canvas
-    $norm = [Math]::Clamp(($lvl1 + 60.0) / 60.0, 0.05, 1.0)
-    $script:waveformHistory.Add($norm)
-    if ($script:waveformHistory.Count -gt 120) { $script:waveformHistory.RemoveAt(0) }
+    # Dual-Channel Stereo Waveform Strip (Upper = Left Channel Cyan, Lower = Right Channel Emerald)
+    $normL = [Math]::Clamp(($lvl1 + 60.0) / 60.0, 0.02, 1.0)
+    $normR = [Math]::Clamp(($lvl2 + 60.0) / 60.0, 0.02, 1.0)
+
+    $script:waveformHistoryL.Add($normL)
+    $script:waveformHistoryR.Add($normR)
+    if ($script:waveformHistoryL.Count -gt 120) {
+        $script:waveformHistoryL.RemoveAt(0)
+        $script:waveformHistoryR.RemoveAt(0)
+    }
 
     $w = $waveformCanvas.ActualWidth
     $h = $waveformCanvas.ActualHeight
     if ($w -gt 0 -and $h -gt 0) {
         $waveformCanvas.Children.Clear()
         $bw = $w / 120.0
-        for ($i = 0; $i -lt $script:waveformHistory.Count; $i++) {
-            $barH = $script:waveformHistory[$i] * $h
-            $rect = New-Object System.Windows.Shapes.Rectangle
-            $rect.Width = [Math]::Max(1.0, $bw - 1.0)
-            $rect.Height = $barH
-            $rect.Fill = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(6, 182, 212))
-            [System.Windows.Controls.Canvas]::SetLeft($rect, $i * $bw)
-            [System.Windows.Controls.Canvas]::SetTop($rect, ($h - $barH) / 2.0)
-            [void]$waveformCanvas.Children.Add($rect)
+        $halfH = $h / 2.0
+
+        # Center dividing baseline
+        $centerLine = New-Object System.Windows.Shapes.Line
+        $centerLine.X1 = 0; $centerLine.Y1 = $halfH
+        $centerLine.X2 = $w; $centerLine.Y2 = $halfH
+        $centerLine.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 255, 255, 255))
+        $centerLine.StrokeThickness = 1
+        [void]$waveformCanvas.Children.Add($centerLine)
+
+        $brushL = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(6, 182, 212))   # Cyan (Left)
+        $brushR = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))  # Emerald (Right)
+
+        for ($i = 0; $i -lt $script:waveformHistoryL.Count; $i++) {
+            $x = $i * $bw
+            $barW = [Math]::Max(1.0, $bw - 1.0)
+
+            # Left Channel: extends upwards from center baseline
+            $barHL = $script:waveformHistoryL[$i] * ($halfH - 1.0)
+            if ($barHL -gt 1.0) {
+                $rectL = New-Object System.Windows.Shapes.Rectangle
+                $rectL.Width = $barW
+                $rectL.Height = $barHL
+                $rectL.Fill = $brushL
+                [System.Windows.Controls.Canvas]::SetLeft($rectL, $x)
+                [System.Windows.Controls.Canvas]::SetTop($rectL, $halfH - $barHL)
+                [void]$waveformCanvas.Children.Add($rectL)
+            }
+
+            # Right Channel: extends downwards from center baseline
+            $barHR = $script:waveformHistoryR[$i] * ($halfH - 1.0)
+            if ($barHR -gt 1.0) {
+                $rectR = New-Object System.Windows.Shapes.Rectangle
+                $rectR.Width = $barW
+                $rectR.Height = $barHR
+                $rectR.Fill = $brushR
+                [System.Windows.Controls.Canvas]::SetLeft($rectR, $x)
+                [System.Windows.Controls.Canvas]::SetTop($rectR, $halfH)
+                [void]$waveformCanvas.Children.Add($rectR)
+            }
         }
     }
 
-    $dropoutText.Text = "Dropouts: $($session.DroppedAudioPackets) | Puffer: $([int]($session.Audio.RingBuffer.Count * 100 / $session.Audio.RingBuffer.Capacity))%"
+    $bufPct = if ($session.Audio.RingBuffer.Capacity -gt 0) { [int]($session.Audio.RingBuffer.Count * 100 / $session.Audio.RingBuffer.Capacity) } else { 0 }
+    $dropoutText.Text = "Dropouts: $($session.DroppedAudioPackets) | Puffer: $bufPct%"
 })
 $timer.Start()
 

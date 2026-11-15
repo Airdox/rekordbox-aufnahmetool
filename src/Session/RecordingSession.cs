@@ -61,6 +61,11 @@ namespace DjStudio.Core.Session
         public double CurrentRecordingSeconds => wavWriter?.DurationSeconds ?? 0.0;
         public long DroppedAudioPackets => ringBuffer.DroppedPackets;
 
+        public double PeakLeftDbfs => audioEngine?.PeakLeftDbfs ?? -60.0;
+        public double PeakRightDbfs => audioEngine?.PeakRightDbfs ?? -60.0;
+        public float PeakLeft => audioEngine?.PeakLeft ?? 0f;
+        public float PeakRight => audioEngine?.PeakRight ?? 0f;
+
         public string LastError { get; private set; }
 
         public event EventHandler<SessionCompletedEventArgs> SessionCompleted;
@@ -73,6 +78,29 @@ namespace DjStudio.Core.Session
             midiEngine = new Flx4MidiEngine(midiParser);
             midiEngine.OnError += err => { LastError = err; };
             tracklistFsm.BindMidiParser(midiParser, () => CurrentRecordingSeconds);
+        }
+
+        public bool StartMonitoring(string audioEndpoint)
+        {
+            if (audioEngine == null) return false;
+            if (audioEngine.IsRunning) return true;
+            try
+            {
+                audioEngine.Start(audioEndpoint, isCaptureFlow: false);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public void StopMonitoring()
+        {
+            if (!isRecording && audioEngine != null && audioEngine.IsRunning)
+            {
+                audioEngine.Stop();
+            }
         }
 
         public bool Start(string audioEndpoint, string outputDirectory, string sessionName, ExportOptions exportOptions)
@@ -97,14 +125,27 @@ namespace DjStudio.Core.Session
             try
             {
                 ringBuffer.Reset();
-                audioEngine.Start(audioEndpoint, isCaptureFlow: false);
 
-                // Wait briefly for format negotiation
-                int waited = 0;
-                while (audioEngine.StreamInfo == null && waited < 1000)
+                if (!audioEngine.IsRunning)
                 {
-                    Thread.Sleep(20);
-                    waited += 20;
+                    audioEngine.Start(audioEndpoint, isCaptureFlow: false);
+
+                    // Wait briefly for format negotiation
+                    int waited = 0;
+                    while (audioEngine.StreamInfo == null && waited < 1000)
+                    {
+                        Thread.Sleep(20);
+                        waited += 20;
+                    }
+                }
+                else
+                {
+                    int waited = 0;
+                    while (audioEngine.StreamInfo == null && waited < 500)
+                    {
+                        Thread.Sleep(20);
+                        waited += 20;
+                    }
                 }
 
                 if (audioEngine.StreamInfo == null)

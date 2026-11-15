@@ -46,6 +46,38 @@ namespace DjStudio.Core.Audio
         public AudioStreamInfo StreamInfo { get; private set; }
         public bool IsRunning => isRunning;
 
+        private float currentPeakL = 0f;
+        private float currentPeakR = 0f;
+        private readonly object peakLock = new object();
+
+        public float PeakLeft
+        {
+            get { lock (peakLock) return currentPeakL; }
+        }
+
+        public float PeakRight
+        {
+            get { lock (peakLock) return currentPeakR; }
+        }
+
+        public double PeakLeftDbfs
+        {
+            get
+            {
+                float p = PeakLeft;
+                return p > 1e-5f ? Math.Max(-60.0, 20.0 * Math.Log10(p)) : -60.0;
+            }
+        }
+
+        public double PeakRightDbfs
+        {
+            get
+            {
+                float p = PeakRight;
+                return p > 1e-5f ? Math.Max(-60.0, 20.0 * Math.Log10(p)) : -60.0;
+            }
+        }
+
         public long TotalFrames { get; private set; }
         public long TotalPackets { get; private set; }
         public long TotalDiscontinuities { get; private set; }
@@ -164,6 +196,11 @@ namespace DjStudio.Core.Audio
             stopEvent?.Dispose();
             stopEvent = null;
             workerThread = null;
+            lock (peakLock)
+            {
+                currentPeakL = 0f;
+                currentPeakR = 0f;
+            }
             OnStopped?.Invoke();
         }
 
@@ -264,6 +301,8 @@ namespace DjStudio.Core.Audio
 
                 capture.ReleaseBuffer(numFrames);
 
+                UpdatePeaks(raw, (int)numFrames, StreamInfo);
+
                 var packet = new AudioPacket(raw, (int)numFrames, (long)qpc, devPos, flags);
                 ringBuffer.TryEnqueue(packet);
 
@@ -271,6 +310,65 @@ namespace DjStudio.Core.Audio
                 TotalPackets++;
                 if (packet.IsDiscontinuity) TotalDiscontinuities++;
                 if ((flags & 0x4) != 0) TotalTimestampErrors++;
+            }
+        }
+
+        private void UpdatePeaks(byte[] raw, int numFrames, AudioStreamInfo info)
+        {
+            if (raw == null || raw.Length == 0 || info == null || numFrames <= 0) return;
+
+            float maxL = 0f;
+            float maxR = 0f;
+
+            int channels = info.Channels;
+            int bits = info.BitsPerSample;
+
+            if (bits == 32)
+            {
+                int step = channels * 4;
+                for (int i = 0; i <= raw.Length - step; i += step)
+                {
+                    float l = Math.Abs(BitConverter.ToSingle(raw, i));
+                    float r = (channels > 1) ? Math.Abs(BitConverter.ToSingle(raw, i + 4)) : l;
+                    if (l > maxL) maxL = l;
+                    if (r > maxR) maxR = r;
+                }
+            }
+            else if (bits == 16)
+            {
+                int step = channels * 2;
+                const float norm = 1f / 32768f;
+                for (int i = 0; i <= raw.Length - step; i += step)
+                {
+                    float l = Math.Abs(BitConverter.ToInt16(raw, i)) * norm;
+                    float r = (channels > 1) ? Math.Abs(BitConverter.ToInt16(raw, i + 2)) * norm : l;
+                    if (l > maxL) maxL = l;
+                    if (r > maxR) maxR = r;
+                }
+            }
+            else if (bits == 24)
+            {
+                int step = channels * 3;
+                const float norm = 1f / 8388608f;
+                for (int i = 0; i <= raw.Length - step; i += step)
+                {
+                    int rawL = (raw[i + 2] << 24) | (raw[i + 1] << 16) | (raw[i] << 8);
+                    float l = Math.Abs(rawL >> 8) * norm;
+                    float r = l;
+                    if (channels > 1)
+                    {
+                        int rawR = (raw[i + 5] << 24) | (raw[i + 4] << 16) | (raw[i + 3] << 8);
+                        r = Math.Abs(rawR >> 8) * norm;
+                    }
+                    if (l > maxL) maxL = l;
+                    if (r > maxR) maxR = r;
+                }
+            }
+
+            lock (peakLock)
+            {
+                currentPeakL = Math.Max(maxL, currentPeakL * 0.95f);
+                currentPeakR = Math.Max(maxR, currentPeakR * 0.95f);
             }
         }
 
