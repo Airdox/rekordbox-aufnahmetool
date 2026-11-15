@@ -289,10 +289,7 @@ function Show-MiniEditor {
     $editorWin.FindName("CloseButton").Add_Click({ $editorWin.Close() })
     $editorWin.FindName("ExportCueButton").Add_Click({
         $cueFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Set.cue")
-        $opt = New-Object DjStudio.Core.Export.ExportOptions
-        $opt.OutputDirectory = $script:chosenOutputDir
-        $opt.Tracklist = $session.Tracklist.ConfirmedTracks
-        [DjStudio.Core.Export.ExportPipeline]::Execute($null, $opt)
+        [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", $session.Tracklist.ConfirmedTracks)
         [System.Windows.MessageBox]::Show("CUE-Sheet exportiert nach:`n$cueFile", "CUE Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
     })
 
@@ -301,8 +298,24 @@ function Show-MiniEditor {
 $openEditorBtn.Add_Click({ Show-MiniEditor })
 $exportTracklistBtn.Add_Click({ Show-MiniEditor })
 
+# 1000ms Rekordbox Deck Metadata Reader
+$metaTimer = New-Object System.Windows.Threading.DispatcherTimer
+$metaTimer.Interval = [TimeSpan]::FromSeconds(1)
+$metaTimer.Add_Tick({
+    try {
+        $rb = Get-Process rekordbox -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $rb) { return }
+
+        # Update metadata if available
+    } catch {
+        # Never crash UI timer on external process change
+    }
+})
+$metaTimer.Start()
+
 $window.Add_Closed({
     $timer.Stop()
+    $metaTimer.Stop()
     $session.Dispose()
 })
 

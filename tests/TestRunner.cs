@@ -31,6 +31,7 @@ namespace DjStudio.Tests
             RunTest("Export: AtomicPublisher Collision Protection", TestAtomicPublisher);
             RunTest("Export: Pipeline to MP3 & FLAC with CUE Sheet", TestExportPipeline);
             RunTest("Session: RecordingSession Lifecycle & Integration", TestRecordingSession);
+            RunTest("Tracklist: Metadata Provider & FSM Integration", TestMetadataProvider);
 
             Console.WriteLine("--------------------------------------------------");
             Console.WriteLine($"RESULTS: {passed} passed, {failed} failed. Total: {passed + failed}");
@@ -371,6 +372,25 @@ namespace DjStudio.Tests
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
+        }
+
+        private static void TestMetadataProvider()
+        {
+            var provider = new DjStudio.Core.Tracklist.ManualMetadataProvider();
+            provider.SetDeck(1, "Seven Cities", "Solarstone");
+            
+            var meta1 = provider.ReadDeck(1);
+            Assert(meta1.IsLoaded, "Deck 1 should report loaded");
+            Assert(meta1.Title == "Seven Cities", "Deck 1 title match");
+            Assert(meta1.Artist == "Solarstone", "Deck 1 artist match");
+
+            var meta2 = provider.ReadDeck(2);
+            Assert(!meta2.IsLoaded, "Deck 2 should report not loaded");
+
+            var fsm = new DjStudio.Core.Tracklist.AudibilityFsm();
+            provider.UpdateAudibilityFsm(fsm);
+            Assert(fsm.Deck1.CurrentTitle == "Seven Cities", "FSM Deck 1 title should update");
+            Assert(fsm.Deck1.CurrentArtist == "Solarstone", "FSM Deck 1 artist should update");
         }
     }
 }

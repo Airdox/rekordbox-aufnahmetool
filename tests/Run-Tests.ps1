@@ -17,3 +17,6 @@ $exitCode = [DjStudio.Tests.TestRunner]::Main()
 if ($exitCode -ne 0) {
     throw "One or more tests failed (Exit Code: $exitCode)."
 }
+
+Write-Host "Running GUI & XAML integration tests..." -ForegroundColor Cyan
+& (Join-Path $scriptDir 'Test-GuiControls.ps1')

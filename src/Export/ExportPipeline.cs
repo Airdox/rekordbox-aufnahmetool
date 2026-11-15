@@ -178,7 +178,7 @@ namespace DjStudio.Core.Export
             }
         }
 
-        private static void WriteCueSheet(string cuePath, string audioFileName, IReadOnlyList<TrackEntry> tracks)
+        public static void WriteCueSheet(string cuePath, string audioFileName, IReadOnlyList<TrackEntry> tracks)
         {
             using (var sw = new StreamWriter(cuePath, false, Encoding.UTF8))
             {
@@ -197,7 +197,7 @@ namespace DjStudio.Core.Export
             }
         }
 
-        private static void WriteTracklistText(string txtPath, IReadOnlyList<TrackEntry> tracks)
+        public static void WriteTracklistText(string txtPath, IReadOnlyList<TrackEntry> tracks)
         {
             using (var sw = new StreamWriter(txtPath, false, Encoding.UTF8))
             {

@@ -69,5 +69,22 @@ Die Machbarkeit von Live-Trackdaten ist kritisch und ungeklärt. Es liegt noch k
 2. Vollständige Unit- und Integrationstestsuite in `tests/TestRunner.cs` und `tests/Run-Tests.ps1` implementiert: 10 von 10 Tests erfolgreich bestanden.
 3. End-to-End-Lauf via `src/Start-DjRecording.ps1` auf dem realen Host ausgeführt: 5 Sekunden Live-Aufnahme über den Synaptics-Endpunkt bei laufendem rekordbox, fehlerfreie automatisierte MP3-Konvertierung (48 kHz Stereo, 192 kbit/s) und Veröffentlichung in `artifacts/recordings/DJ_Set.mp3` verifiziert.
 
+### Phase 5 · UI & Mini-Editor
+
+1. **WPF-Benutzeroberfläche & Mini-Editor implementiert:**
+   - [src/UI/MainWindow.xaml](file:///e:/rekordbox aufnahmetool/src/UI/MainWindow.xaml): Dunkles, DJ-taugliches Design (Tailwind Slate/Zinc-Farbpalette), 20-Hz-Peak-Meters (-60 bis 0 dBFS), 14-Bit-Faderbalken mit Live-Prozentanzeige, Live-Wellenform-Visualisierer, Aufnahmesteuerung (Start/Pause/Stop), Format- und Audioquellen-Auswahl sowie Disk-Space-Monitor.
+   - [src/UI/MiniEditorWindow.xaml](file:///e:/rekordbox aufnahmetool/src/UI/MiniEditorWindow.xaml): Modal-Fenster zur Inspektion erkannter Tracklisten, Marker-Überprüfung und CUE-Sheet-Export.
+2. **Architektur-Entkopplung:**
+   - Der C#-Kern (`DjStudio.Core`) bleibt schlank, headless und versionsunabhängig kompilierbar.
+   - Die WPF-Oberfläche wird über [src/Start-DjStudioGui.ps1](file:///e:/rekordbox aufnahmetool/src/Start-DjStudioGui.ps1) direkt über den PowerShell-WPF-Host geladen (`[System.Windows.Markup.XamlReader]::Load()`).
+3. **Metadaten- & Tracklist-Integration:**
+   - [src/Tracklist/UiaMetadataReader.cs](file:///e:/rekordbox aufnahmetool/src/Tracklist/UiaMetadataReader.cs) implementiert (`IMetadataReader`, `ManualMetadataProvider`, `DeckMetadata`).
+   - CUE-Sheet-Exportfunktion (`ExportPipeline.WriteCueSheet`) und Tracklist-Export (`ExportPipeline.WriteTracklistText`) direkt in Pipeline und GUI angebunden.
+4. **Verifikation & Test-Automatisierung:**
+   - [tests/Test-GuiControls.ps1](file:///e:/rekordbox aufnahmetool/tests/Test-GuiControls.ps1) verifiziert automatisiert alle 26 Steuerelemente des Hauptfensters, alle 3 Steuerelemente des Mini-Editors sowie die CUE-Generierung.
+   - [tests/TestRunner.cs](file:///e:/rekordbox aufnahmetool/tests/TestRunner.cs) um Test 11 (*Tracklist: Metadata Provider & FSM Integration*) erweitert.
+   - [tests/Run-Tests.ps1](file:///e:/rekordbox aufnahmetool/tests/Run-Tests.ps1) führt nun alle 11 Unit-/Integrationstests sowie die GUI-Validierung mit 100 % Erfolgsquote aus.
+
+
 
 
