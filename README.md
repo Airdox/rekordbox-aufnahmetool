@@ -37,37 +37,37 @@ src/                     Kernarchitektur in C# und WPF-Oberfläche
   Export/                FFmpeg-Pipeline (MP3/FLAC/WAV), atomarer Publisher, CUE-Sheet
   Session/               RecordingSession Lifecyle & Orchestrierung
   UI/                    XAML-Oberflächen (MainWindow & MiniEditorWindow)
+  Launcher/              C#-Quellen für native Windows .EXE-Launcher
   Start-DjStudioGui.ps1  WPF-Anwendungs-Launcher
   Start-DjRecording.ps1  Headless CLI-Aufnahmeharness
   Check-Prerequisites.ps1 Systemvoraussetzungs- & Health-Check
-packaging/               Release-Paketierung und Installer
+assets/                  Anwendungs-Icons (`app.ico`)
+packaging/               Release-Paketierung und Compiler-Skripte
+  compile-executables.ps1 Kompiliert native Windows .EXE-Dateien
+  generate-icon.ps1      Erzeugt das DJ-Vinyl-Anwendungs-Icon
   build-package.ps1      Erzeugt portables Release-Archiv (`dist/`)
 tests/                   Testsuite (11 Unit- & Integrationstests, GUI-Validierung)
   Run-Tests.ps1          Zentraler Test-Runner
 dist/                    Gebündelte Distributionspakete (ZIP & SHA256)
-Start-DJ-Studio.cmd      Root-Launcher für Windows-Doppelklick
-Start-DJ-Studio.vbs      Lautloser Launcher ohne Terminalfenster
-Check-Prerequisites.cmd  Systemdiagnose per Doppelklick
+DJ-Recording-Studio.exe  Ausführbare Windows-Anwendungsdatei (Doppelklick zum Starten)
+Check-Prerequisites.exe  Ausführbare Diagnose-Datei (Doppelklick zur Systemprüfung)
+Start-DJ-Studio.cmd      Alternative Batch-Startdatei
+Start-DJ-Studio.vbs      Lautloser VBS-Launcher ohne Terminalfenster
 ```
 
 ## Schnellstart
 
-### 1. Systemvoraussetzungen prüfen
+### 1. Ausführbare Datei direkt starten
 
-```cmd
-Check-Prerequisites.cmd
-```
+Doppelklick auf **`DJ-Recording-Studio.exe`** im Hauptordner. Die Benutzeroberfläche öffnet sich sofort ohne Terminalfenster.
+
+### 2. Systemvoraussetzungen prüfen
+
+Doppelklick auf **`Check-Prerequisites.exe`** (oder `Check-Prerequisites.cmd`).
+
 Oder via PowerShell:
 ```powershell
 pwsh -NoProfile -File ./src/Check-Prerequisites.ps1
-```
-
-### 2. Grafische Benutzeroberfläche (WPF) starten
-
-Per Doppelklick auf `Start-DJ-Studio.cmd` oder via PowerShell:
-
-```powershell
-pwsh -NoProfile -File ./src/Start-DjStudioGui.ps1
 ```
 
 ### 3. Testsuite ausführen

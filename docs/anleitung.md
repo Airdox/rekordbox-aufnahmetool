@@ -21,9 +21,7 @@
 2. Schließen Sie Ihre Kopfhörer an den **PHONES**-Ausgang (3,5 mm Miniklinke) an der Vorderseite des DDJ-FLX4 an.
 3. Schließen Sie Ihre Lautsprecher (Monitore) wahlweise an die **MASTER OUT**-Cinch-Buchsen des DDJ-FLX4 oder an Ihre normalen PC-Lautsprecher an.
 4. Führen Sie vor dem ersten Start die Systemprüfung aus:
-   ```cmd
-   Check-Prerequisites.cmd
-   ```
+   Doppelklick auf **`Check-Prerequisites.exe`** (oder `Check-Prerequisites.cmd`).
    Alle Tests sollten grün mit `[OK]` bestätigt werden.
 
 ---
@@ -52,8 +50,9 @@ Damit das DJ Recording Studio den Master-Mix bitgenau und ohne Beeinträchtigung
 ### Anwendung starten
 
 Starten Sie die Anwendung wahlweise über:
-- **`Start-DJ-Studio.cmd`**: Standard-Start mit Statusmeldung.
-- **`Start-DJ-Studio.vbs`**: Lautloser Start direkt auf den Desktop ohne störendes Terminalfenster.
+- **`DJ-Recording-Studio.exe`**: **Empfohlen** – Native ausführbare Windows-Datei mit Anwendungs-Icon. Startet die Oberfläche direkt per Doppelklick ohne Konsolenfenster.
+- **`Start-DJ-Studio.cmd`**: Alternative Startdatei mit Statusanzeige.
+- **`Start-DJ-Studio.vbs`**: VBS-Starter für lautlosen Hintergrundaufruf.
 
 ### Bedienoberfläche (MainWindow):
 

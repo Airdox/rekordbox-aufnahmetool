@@ -46,8 +46,14 @@ Write-Host "[3/6] Kopiere Dokumentation (docs/)..." -ForegroundColor Yellow
 $docsDir = Join-Path $WorkspaceRoot "docs"
 Copy-Item -Path "$docsDir\*.md" -Destination (Join-Path $TargetDir "docs") -Force
 
-# 4. Create Standalone Launchers & Readme
-Write-Host "[4/6] Erstelle Standalone-Launcher..." -ForegroundColor Yellow
+# 4. Compile Native Windows Executables (.EXE) & Create Launchers
+Write-Host "[4/6] Kompiliere native Windows Executables (.exe)..." -ForegroundColor Yellow
+
+# Compile executables into the package
+& "$PSScriptRoot\compile-executables.ps1" -OutputDir $TargetDir
+# Also ensure workspace root has the compiled executables
+Copy-Item -Path (Join-Path $TargetDir "DJ-Recording-Studio.exe") -Destination (Join-Path $WorkspaceRoot "DJ-Recording-Studio.exe") -Force
+Copy-Item -Path (Join-Path $TargetDir "Check-Prerequisites.exe") -Destination (Join-Path $WorkspaceRoot "Check-Prerequisites.exe") -Force
 
 # Start-DJ-Studio.cmd
 $cmdContent = @"
@@ -109,13 +115,13 @@ SCHNELLSTART:
 1. Pioneer DDJ-FLX4 per USB-C anschliessen.
 2. rekordbox starten (Performance-Modus).
    - WICHTIG: In der oberen Leiste das Lautsprechersymbol (PC MASTER OUT) aktivieren!
-3. Doppelklick auf 'Start-DJ-Studio.cmd' (oder 'Start-DJ-Studio.vbs' fuer lautlosen Start).
+3. Doppelklick auf 'DJ-Recording-Studio.exe' (oder 'Start-DJ-Studio.cmd').
 4. Audio-Quelle waehlen (z.B. 'Lautsprecher (Synaptics SmartAudio HD)').
 5. Auf 'Aufnahme starten' klicken.
 
 VOR DER ERSTEN NUTZUNG:
-- Starten Sie 'Check-Prerequisites.cmd', um Ihr System auf FFmpeg, Audio-Endpunkte
-  und Controller-Erkennung zu pruefen.
+- Starten Sie 'Check-Prerequisites.exe' (oder 'Check-Prerequisites.cmd'), um Ihr
+  System auf FFmpeg, Audio-Endpunkte und Controller-Erkennung zu pruefen.
 
 DOKUMENTATION:
 - Ausfuehrliche Anleitung: docs\anleitung.md
@@ -133,7 +139,7 @@ Set-Content -Path (Join-Path $TargetDir "recordings\.gitkeep") -Value "" -Encodi
 
 # 5. Verification of the Built Package
 Write-Host "[5/6] Validiere Paketintegrität..." -ForegroundColor Yellow
-$packagedCsFiles = Get-ChildItem -Path (Join-Path $TargetDir "app") -Filter "*.cs" -Recurse | Select-Object -ExpandProperty FullName
+$packagedCsFiles = Get-ChildItem -Path (Join-Path $TargetDir "app") -Filter "*.cs" -Recurse | Where-Object { $_.DirectoryName -notmatch "Launcher" } | Select-Object -ExpandProperty FullName
 Write-Host "  -> Kompiliere $($packagedCsFiles.Count) C#-Quelldateien im Paket..." -ForegroundColor Gray
 
 # Compile check
