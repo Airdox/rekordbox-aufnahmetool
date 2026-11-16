@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using DjStudio.Core.Audio;
 using DjStudio.Core.Common;
 using DjStudio.Core.Export;
