@@ -21,7 +21,8 @@ $requiredControls = @(
     "DiskSpaceTextBlock", "MeterLeftBar", "MeterRightBar", "MeterLeftText", "MeterRightText",
     "Ch1FaderBar", "Ch2FaderBar", "CrossfaderBar", "Ch1FaderText", "Ch2FaderText", "CrossfaderText",
     "AudibilityStatusText", "TrackListView", "TrackCountText", "StatusMessageText", "DropoutText",
-    "WaveformCanvas", "MuteOutputCheckBox"
+    "WaveformCanvas", "MuteOutputCheckBox", "ReExportButton", "TimeRulerCanvas",
+    "Zoom15sButton", "Zoom30sButton", "Zoom60sButton", "Zoom3mButton", "ZoomAllButton"
 )
 
 foreach ($c in $requiredControls) {

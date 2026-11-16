@@ -38,7 +38,7 @@ $stream2 = [System.IO.File]::OpenRead($mainXamlPath)
 $mainWin = [System.Windows.Markup.XamlReader]::Load($stream2)
 $stream2.Dispose()
 
-$prio5Controls = @("PeakDbfsText", "ClippingIndicator", "WaveformCanvas")
+$prio5Controls = @("PeakDbfsText", "ClippingIndicator", "WaveformCanvas", "TimeRulerCanvas", "Zoom60sButton", "ReExportButton")
 foreach ($ctrlName in $prio5Controls) {
     $c = $mainWin.FindName($ctrlName)
     if ($null -eq $c) {

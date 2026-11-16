@@ -67,7 +67,7 @@ for ($i = 1; $i -le 3; $i++) {
         `$sw = [System.Diagnostics.Stopwatch]::StartNew()
         & './src/Import-DjStudioCore.ps1'
         `$sw.Stop()
-        [Console]::WriteLine(`$sw.Elapsed.TotalMilliseconds)
+        [Console]::WriteLine(`$sw.Elapsed.TotalMilliseconds.ToString([System.Globalization.CultureInfo]::InvariantCulture))
 "@
     $psi = [System.Diagnostics.ProcessStartInfo]::new("pwsh.exe", "-NoProfile -Command `"$script`"")
     $psi.RedirectStandardOutput = $true
@@ -75,7 +75,12 @@ for ($i = 1; $i -le 3; $i++) {
     $p = [System.Diagnostics.Process]::Start($psi)
     $stdout = $p.StandardOutput.ReadToEnd()
     $p.WaitForExit()
-    $ms = [double]::Parse($stdout.Trim(), [System.Globalization.CultureInfo]::InvariantCulture)
+    $val = 0.0
+    if ([double]::TryParse($stdout.Trim(), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$val)) {
+        $ms = $val
+    } else {
+        $ms = 0.0
+    }
     $coldAddTypeTimes += $ms
     Write-Host "  Kaltstart (Inkl. Roslyn Add-Type Kompilierung) Lauf $i`: $($ms.ToString('F2')) ms"
 }
@@ -134,17 +139,23 @@ for ($i = 1; $i -le 3; $i++) {
         `$window = [System.Windows.Markup.XamlReader]::Load(`$windowStream)
         `$windowStream.Dispose()
 
-        `$window.Add_ContentRendered({
-            `$swTotal.Stop()
-            [Console]::WriteLine(`$swTotal.Elapsed.TotalMilliseconds)
-            `$window.Close()
-        })
+        `$fired = `$false
+        `$onReady = {
+            if (-not `$fired) {
+                `$fired = `$true
+                `$swTotal.Stop()
+                [Console]::WriteLine(`$swTotal.Elapsed.TotalMilliseconds.ToString([System.Globalization.CultureInfo]::InvariantCulture))
+                `$window.Dispatcher.InvokeAsync({ `$window.Close() })
+            }
+        }
+        `$window.Add_ContentRendered(`$onReady)
+        `$window.Add_Loaded(`$onReady)
         `$window.ShowDialog() | Out-Null
 "@
     Set-Content -Path $harnessScript -Value $harnessContent -Encoding UTF8
 
     $swProcess = [System.Diagnostics.Stopwatch]::StartNew()
-    $psi = [System.Diagnostics.ProcessStartInfo]::new("pwsh.exe", "-NoProfile -File `"$harnessScript`"")
+    $psi = [System.Diagnostics.ProcessStartInfo]::new("pwsh.exe", "-Sta -NoProfile -File `"$harnessScript`"")
     $psi.RedirectStandardOutput = $true
     $psi.UseShellExecute = $false
     $p = [System.Diagnostics.Process]::Start($psi)
@@ -152,6 +163,7 @@ for ($i = 1; $i -le 3; $i++) {
     $p.WaitForExit()
     $swProcess.Stop()
 
+    $val = 0.0
     $renderedMs = if ([double]::TryParse($stdout.Trim(), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$val)) { $val } else { 0.0 }
     $wallClockMs = $swProcess.Elapsed.TotalMilliseconds
     $guiE2ETimes += [PSCustomObject]@{
@@ -159,7 +171,7 @@ for ($i = 1; $i -le 3; $i++) {
         RenderedMs  = $renderedMs
         WallClockMs = $wallClockMs
     }
-    Write-Host "  Lauf $i`: Bis ContentRendered: $($renderedMs.ToString('F2')) ms | Wall-Clock (Gesamt): $($wallClockMs.ToString('F2')) ms"
+    Write-Host "  Lauf $i`: Bis Fenster-Ready: $($renderedMs.ToString('F2')) ms | Wall-Clock (Gesamt): $($wallClockMs.ToString('F2')) ms"
 }
 Remove-Item -Path (Join-Path $PSScriptRoot "gui_startup_probe.ps1") -Force -ErrorAction SilentlyContinue
 

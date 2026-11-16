@@ -94,6 +94,16 @@ namespace DjStudio.Core.Session
         public double PeakRightDbfs => audioEngine?.PeakRightDbfs ?? -60.0;
         public float PeakLeft => audioEngine?.PeakLeft ?? 0f;
         public float PeakRight => audioEngine?.PeakRight ?? 0f;
+
+        // ITU-R BS.1770 True Peak (4x oversampled Inter-Sample Peak) & Clipping
+        public double TruePeakLeftDbfs => audioEngine?.TruePeakLeftDbfs ?? -60.0;
+        public double TruePeakRightDbfs => audioEngine?.TruePeakRightDbfs ?? -60.0;
+        public float TruePeakLeft => audioEngine?.TruePeakLeft ?? 0f;
+        public float TruePeakRight => audioEngine?.TruePeakRight ?? 0f;
+        public bool IsClipping => audioEngine?.IsClipping ?? false;
+
+        private readonly WaveformHistoryBuffer waveformHistory = new WaveformHistoryBuffer();
+        public WaveformHistoryBuffer WaveformHistory => waveformHistory;
         public double Channel1Fader => deck1Metadata?.ChannelFader ?? midiParser.Channel1Normalized;
         public double Channel2Fader => deck2Metadata?.ChannelFader ?? midiParser.Channel2Normalized;
         public double Crossfader => deck1Metadata?.Crossfader ?? midiParser.CrossfaderNormalized;
@@ -168,6 +178,7 @@ namespace DjStudio.Core.Session
             {
                 audioEngine.Stop();
                 ringBuffer.Reset();
+                waveformHistory.Clear();
                 audioEngine.Start(audioEndpoint, isCaptureFlow);
                 for (int waited = 0; audioEngine.StreamInfo == null && audioEngine.IsRunning && waited < 1000; waited += 20)
                 {

@@ -26,21 +26,33 @@ namespace DjStudio.Core.Storage
     {
         public static DiskSpaceInfo Check(string directoryPath)
         {
-            if (string.IsNullOrWhiteSpace(directoryPath))
+            try
             {
-                directoryPath = Directory.GetCurrentDirectory();
-            }
+                if (string.IsNullOrWhiteSpace(directoryPath))
+                {
+                    directoryPath = Directory.GetCurrentDirectory();
+                }
 
-            string fullPath = Path.GetFullPath(directoryPath);
-            string root = Path.GetPathRoot(fullPath);
+                string fullPath = Path.GetFullPath(directoryPath);
+                string root = Path.GetPathRoot(fullPath);
 
-            if (!NativeMethods.GetDiskFreeSpaceExW(root, out ulong freeCaller, out ulong total, out ulong totalFree))
-            {
+                if (NativeMethods.GetDiskFreeSpaceExW(root, out ulong freeCaller, out ulong total, out ulong totalFree))
+                {
+                    return new DiskSpaceInfo(freeCaller, total, totalFree);
+                }
+
                 var drive = new DriveInfo(root);
-                return new DiskSpaceInfo((ulong)drive.AvailableFreeSpace, (ulong)drive.TotalSize, (ulong)drive.TotalFreeSpace);
+                if (drive.IsReady)
+                {
+                    return new DiskSpaceInfo((ulong)drive.AvailableFreeSpace, (ulong)drive.TotalSize, (ulong)drive.TotalFreeSpace);
+                }
+            }
+            catch
+            {
+                // Graceful fallback for disconnected drives or inaccessible paths
             }
 
-            return new DiskSpaceInfo(freeCaller, total, totalFree);
+            return new DiskSpaceInfo(0, 0, 0);
         }
 
         public static bool HasSufficientSpace(string directoryPath, double requiredGigabytes = 2.0)

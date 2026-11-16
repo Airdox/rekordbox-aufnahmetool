@@ -36,6 +36,8 @@ namespace DjStudio.Tests
             RunTest("Tracklist: Rekordbox deck labels, playback, switch and reset", TestRekordboxTrackSwitch);
             RunTest("Tracklist: Track confirmation thread-safety past 10s (Bug 1 regression)", TestTrackConfirmationThreadSafety);
             RunTest("Tracklist: 5-Minute Duplicate Suppression and Cooldown Expiry (Prio 4)", TestDuplicateTrackSuppression);
+            RunTest("Audio: ITU-R BS.1770 True Peak 4x Oversampling & Waveform History (Prio 5)", TestTruePeakAndWaveformHistory);
+            RunTest("Export: CUE Sheet Cumulative Minutes > 60min & Track Formatting", TestLongTrackCueSheet);
 
             Console.WriteLine("--------------------------------------------------");
             Console.WriteLine($"RESULTS: {passed} passed, {failed} failed. Total: {passed + failed}");
@@ -595,6 +597,105 @@ namespace DjStudio.Tests
             Assert(fsm.ConfirmedTracks.Count == 1, "Track A must be confirmed after >= 10 seconds");
             Assert(fsm.ConfirmedTracks[0].Title == "Safety Track A", "Title match on confirmed track");
             Assert(confirmedEventCount == 1, "OnTrackConfirmed event must be fired exactly once");
+        }
+
+        private static void TestTruePeakAndWaveformHistory()
+        {
+            var meter = new AudioTruePeakMeter();
+            var info = new AudioStreamInfo { SampleRate = 48000, Channels = 2, BitsPerSample = 32 };
+
+            // Test 1: Generate an Inter-Sample Peak signal where samples are at 0.7071 (-3.01 dBFS),
+            // but inter-sample reconstructed peak is higher due to 4x polyphase interpolation.
+            int frames = 24;
+            byte[] raw = new byte[frames * 2 * 4];
+            for (int i = 0; i < frames; i++)
+            {
+                // Invert every 2 samples: +0.7071, +0.7071, -0.7071, -0.7071 (f = fs / 4)
+                float s = ((i / 2) % 2 == 0) ? 0.7071f : -0.7071f;
+                byte[] b = BitConverter.GetBytes(s);
+                Buffer.BlockCopy(b, 0, raw, i * 8, 4);     // Left
+                Buffer.BlockCopy(b, 0, raw, i * 8 + 4, 4); // Right
+            }
+
+            meter.ProcessBlock(raw, frames, info);
+
+            // Sample Peak should be ~0.7071 (~ -3.01 dBFS)
+            Assert(meter.SamplePeakL >= 0.70f && meter.SamplePeakL <= 0.72f, $"SamplePeakL should be ~0.7071, got {meter.SamplePeakL}");
+            Assert(meter.SamplePeakLeftDbfs >= -3.1 && meter.SamplePeakLeftDbfs <= -2.9, $"SamplePeakLeftDbfs should be ~ -3.0 dBFS, got {meter.SamplePeakLeftDbfs:F2}");
+
+            // True Peak (4x Oversampled Inter-Sample Peak) must be strictly greater than Sample Peak!
+            Assert(meter.TruePeakL > meter.SamplePeakL, $"TruePeakL ({meter.TruePeakL:F4}) must be > SamplePeakL ({meter.SamplePeakL:F4}) due to 4x interpolation");
+            Assert(meter.TruePeakLeftDbfs > meter.SamplePeakLeftDbfs, "TruePeak dBFS must exceed SamplePeak dBFS for 4x ISP");
+
+            // Test 2: Clipping detection
+            byte[] clipRaw = new byte[8];
+            Buffer.BlockCopy(BitConverter.GetBytes(1.05f), 0, clipRaw, 0, 4); // Clip Left
+            Buffer.BlockCopy(BitConverter.GetBytes(0.50f), 0, clipRaw, 4, 4);
+            meter.ProcessBlock(clipRaw, 1, info);
+
+            Assert(meter.IsClipping, "IsClipping must be true when TruePeak exceeds 1.000");
+
+            // Test 3: WaveformHistoryBuffer min/max aggregation
+            var hist = new WaveformHistoryBuffer();
+            for (int i = 0; i < 100; i++)
+            {
+                // Normal quiet baseline
+                hist.AddSlice(-0.1f, 0.1f, -0.1f, 0.1f, 0.1f, 0.1f, false);
+            }
+            // Insert single transient kick drum spike with clipping at slice 50
+            hist.AddSlice(-0.99f, 0.99f, -0.99f, 0.99f, 1.05f, 1.05f, true);
+
+            var buckets = hist.GetBuckets(10, 0); // Aggregate 101 slices into 10 buckets
+            Assert(buckets.Length == 10, "Bucket count match");
+
+            // Check that the transient kick spike was NOT averaged away
+            bool foundSpike = false;
+            for (int i = 0; i < buckets.Length; i++)
+            {
+                if (buckets[i].MaxL >= 0.95f && buckets[i].HasClipped)
+                {
+                    foundSpike = true;
+                    break;
+                }
+            }
+            Assert(foundSpike, "Transient peak and clipping flag must be preserved in aggregated buckets");
+        }
+
+        private static void TestLongTrackCueSheet()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), $"cue_test_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpDir);
+            try
+            {
+                string cuePath = Path.Combine(tmpDir, "test.cue");
+                string txtPath = Path.Combine(tmpDir, "test.txt");
+
+                var track1 = new TrackEntry { Id = 1, DeckNumber = 1, Title = "Opener", Artist = "DJ 1", StartSeconds = 30.0 };
+                var track2 = new TrackEntry { Id = 2, DeckNumber = 2, Title = "Past One Hour", Artist = "DJ 2", StartSeconds = 4530.5 }; // 75 min 30.5 sec
+
+                var opts = new ExportOptions
+                {
+                    Title = "Epic 2-Hour Mix",
+                    Artist = "Resident DJ",
+                    Comment = "Tested for cumulative minutes",
+                    Tracklist = new[] { track1, track2 }
+                };
+
+                ExportPipeline.WriteCueSheet(cuePath, "EpicMix.mp3", opts.Tracklist, opts);
+                ExportPipeline.WriteTracklistText(txtPath, opts.Tracklist, opts);
+
+                string cueContent = File.ReadAllText(cuePath);
+                Assert(cueContent.Contains("INDEX 01 75:30:37"), "CUE sheet must format 4530.5s as cumulative minutes 75:30:37, not 15:30:37");
+                Assert(!cueContent.Contains("INDEX 01 15:30:37"), "CUE sheet must NOT wrap minutes to 15:30:37");
+
+                string txtContent = File.ReadAllText(txtPath);
+                Assert(txtContent.Contains("[01:15:30]"), "TrackEntry.ToString() must format > 60m as hh:mm:ss, e.g. [01:15:30]");
+                Assert(txtContent.Contains("Kommentar: Tested for cumulative minutes"), "Tracklist text must contain Kommentar header");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+            }
         }
     }
 }

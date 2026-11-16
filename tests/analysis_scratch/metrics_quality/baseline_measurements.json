@@ -1,0 +1,38 @@
+{
+  "Environment": {
+    "Timestamp": "2026-11-16T17:08:32.1635337Z",
+    "OS": "Microsoft Windows 11 Home (10.0.26200)",
+    "Architecture": "64-Bit",
+    "CPU": "Intel(R) Core(TM) i3-7020U CPU @ 2.30GHz (2 Cores / 4 Threads)",
+    "RAM_Total_GB": 20.0,
+    "PowerShell_Version": "7.7.0",
+    "CLR_Version": "11.0.0"
+  },
+  "AppStartup": {
+    "PowerShell_Launch_Mean_ms": 22349.28,
+    "PowerShell_Launch_Min_ms": 5492.57,
+    "PowerShell_Launch_Max_ms": 35868.85,
+    "Cold_AddType_Compilation_Mean_ms": 40056.26,
+    "Warm_AddType_Return_Mean_ms": 213.8892,
+    "Xaml_Parsing_Mean_ms": 369.84,
+    "Gui_EndToEnd_Rendered_Mean_ms": 6528.76,
+    "Gui_EndToEnd_WallClock_Mean_ms": 13273.86,
+    "Claim_Under_50ms_Valid": false,
+    "Claim_Discrepancy_Factor": 265.5
+  },
+  "RenderingTimer": {
+    "Timer_Interval_ms": 50.0,
+    "Timer_Frequency_Hz": 20.0,
+    "Claim_60_FPS_Valid": false,
+    "Waveform_Shapes_Per_Tick": 245,
+    "Waveform_Shapes_Per_Sec": 4900.0,
+    "Render_Separation": "WPF CompositionTarget renders at DWM/display refresh (e.g. 60Hz), but data and shapes are ticked/reallocated at 20Hz (50ms DispatcherTimer)"
+  },
+  "Resources": {
+    "Idle_RAM_MB": 214.81,
+    "Recording_RAM_MB": 195.34,
+    "Export_RAM_MB": 197.24,
+    "Audio_Write_10s_Duration_ms": 21959.92,
+    "Export_10s_Duration_ms": 4689.69
+  }
+}

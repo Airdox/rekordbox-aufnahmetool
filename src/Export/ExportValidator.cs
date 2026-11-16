@@ -19,7 +19,7 @@ namespace DjStudio.Core.Export
 
     public static class ExportValidator
     {
-        public static ValidationReport Validate(string filePath, string expectedFormat, double expectedDuration, uint expectedSampleRate = 48000)
+        public static ValidationReport Validate(string filePath, string expectedFormat, double expectedDuration, uint expectedSampleRate = 0)
         {
             var report = new ValidationReport();
 
@@ -95,11 +95,14 @@ namespace DjStudio.Core.Export
                             }
                         }
 
-                        // Check duration tolerance (at least 1.0s or 2% tolerance to accommodate MP3 frame padding)
-                        double maxTolerance = Math.Max(1.0, expectedDuration * 0.02);
+                        // Check duration tolerance (capped at max 0.75s to allow LAME MP3 frame/encoder padding
+                        // without permitting truncated/aborted multi-minute exports to pass)
+                        double maxTolerance = (expectedDuration > 0)
+                            ? Math.Min(0.75, Math.Max(0.25, expectedDuration * 0.0005))
+                            : 1.0;
                         if (expectedDuration > 0 && Math.Abs(duration - expectedDuration) > maxTolerance)
                         {
-                            report.ErrorMessage = $"Duration mismatch: expected ~{expectedDuration:F2}s, actual {duration:F2}s";
+                            report.ErrorMessage = $"Duration mismatch: expected ~{expectedDuration:F2}s, actual {duration:F2}s (tolerance ±{maxTolerance:F2}s exceeded)";
                             return report;
                         }
 

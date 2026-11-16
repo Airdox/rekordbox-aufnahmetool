@@ -152,10 +152,14 @@ namespace DjStudio.Core.Export
                 // Only delete sourceWavPath after verified publication of finalPath.
                 if (!options.PreserveSourceWav && File.Exists(sourceWavPath))
                 {
-                    // Do not delete if sourceWavPath is somehow identical to finalPath
                     if (!string.Equals(Path.GetFullPath(sourceWavPath), Path.GetFullPath(finalPath), StringComparison.OrdinalIgnoreCase))
                     {
-                        TryDeleteFile(sourceWavPath);
+                        // Safety guard against collision trap: do not delete an existing non-temp WAV if target is also WAV and collided
+                        bool isWavToWavCollision = ext == "wav" && !Path.GetFileName(sourceWavPath).Contains("_temp") && targetFileName != $"{baseName}.{ext}";
+                        if (!isWavToWavCollision)
+                        {
+                            TryDeleteFile(sourceWavPath);
+                        }
                     }
                 }
 
@@ -294,8 +298,9 @@ namespace DjStudio.Core.Export
                         sw.WriteLine($"    TITLE \"{EscapeCue(track.Title ?? "Unknown Title")}\"");
                         sw.WriteLine($"    PERFORMER \"{EscapeCue(track.Artist ?? "Unknown Artist")}\"");
                         var ts = TimeSpan.FromSeconds(track.StartSeconds);
+                        int totalMinutes = (int)ts.TotalMinutes;
                         int frames = (int)((track.StartSeconds - Math.Floor(track.StartSeconds)) * 75.0);
-                        sw.WriteLine($"    INDEX 01 {ts.Minutes:D2}:{ts.Seconds:D2}:{frames:D2}");
+                        sw.WriteLine($"    INDEX 01 {totalMinutes:D2}:{ts.Seconds:D2}:{frames:D2}");
                         index++;
                     }
                 }
@@ -320,6 +325,8 @@ namespace DjStudio.Core.Export
                         sw.WriteLine($"Datum:    {options.Date ?? options.Year}");
                     if (!string.IsNullOrWhiteSpace(options.Genre))
                         sw.WriteLine($"Genre:    {options.Genre}");
+                    if (!string.IsNullOrWhiteSpace(options.Comment))
+                        sw.WriteLine($"Kommentar: {options.Comment}");
                     sw.WriteLine("--------------------------------");
                 }
                 if (tracks != null && tracks.Count > 0)
