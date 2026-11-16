@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,6 +36,30 @@ namespace DjStudio.Core.Session
         {
             Succeeded = false;
             ErrorMessage = error;
+        }
+    }
+
+    public sealed class RecordingFinalizedEventArgs : EventArgs
+    {
+        public bool Succeeded { get; }
+        public string SourceWavPath { get; }
+        public double DurationSeconds { get; }
+        public IReadOnlyList<TrackEntry> ConfirmedTracks { get; }
+        public string ErrorMessage { get; }
+
+        public RecordingFinalizedEventArgs(string wavPath, double duration, IReadOnlyList<TrackEntry> tracks)
+        {
+            Succeeded = true;
+            SourceWavPath = wavPath;
+            DurationSeconds = duration;
+            ConfirmedTracks = tracks;
+        }
+
+        public RecordingFinalizedEventArgs(string error)
+        {
+            Succeeded = false;
+            ErrorMessage = error;
+            ConfirmedTracks = Array.Empty<TrackEntry>();
         }
     }
 
@@ -262,12 +287,14 @@ namespace DjStudio.Core.Session
             tracklistFsm.UpdateFaders(Channel1Fader, Channel2Fader, Crossfader, currentTime);
         }
 
-        private SessionCompletedEventArgs FinishRecording()
+        public string TempWavPath => tempWavPath;
+        public ExportOptions CurrentExportOptions => currentExportOptions;
+
+        public RecordingFinalizedEventArgs FinalizeRecording()
         {
-            if (!isRecording) return null;
+            if (!isRecording) return new RecordingFinalizedEventArgs("Keine Aufnahme aktiv.");
             audioEngine.Stop();
             isRecording = false;
-            // Keep midiEngine listening for continuous controller monitoring
 
             if (diskWriterThread != null && diskWriterThread.IsAlive)
             {
@@ -283,16 +310,51 @@ namespace DjStudio.Core.Session
                 wavWriter = null;
             }
 
+            // Ensure source WAV header is consistent
+            if (File.Exists(tempWavPath))
+            {
+                var repair = WavRecovery.Repair(tempWavPath);
+                if (repair.Succeeded && repair.RecoveredDurationSeconds > 0)
+                {
+                    duration = repair.RecoveredDurationSeconds;
+                }
+            }
+
             // Close pending tracks in FSM
             lock (tracklistLock)
             {
                 tracklistFsm.StopAll(duration);
-                currentExportOptions.Tracklist = GetConfirmedTracks();
             }
 
-            // Execute automated export pipeline
-            var report = ExportPipeline.Execute(tempWavPath, currentExportOptions);
-            return new SessionCompletedEventArgs(report, currentExportOptions.Tracklist.Count);
+            var tracks = GetConfirmedTracks();
+            if (currentExportOptions != null)
+            {
+                currentExportOptions.Tracklist = tracks;
+            }
+
+            return new RecordingFinalizedEventArgs(tempWavPath, duration, tracks);
+        }
+
+        public ExportReport ExportRecording(ExportOptions options)
+        {
+            var opts = options ?? currentExportOptions ?? new ExportOptions();
+            if (opts.Tracklist == null || opts.Tracklist.Count == 0)
+            {
+                opts.Tracklist = GetConfirmedTracks();
+            }
+            return ExportPipeline.Execute(tempWavPath, opts);
+        }
+
+        private SessionCompletedEventArgs FinishRecording()
+        {
+            var finalized = FinalizeRecording();
+            if (finalized == null || !finalized.Succeeded)
+            {
+                return new SessionCompletedEventArgs(finalized?.ErrorMessage ?? "Aufnahme-Abschluss fehlgeschlagen.");
+            }
+
+            var report = ExportRecording(currentExportOptions);
+            return new SessionCompletedEventArgs(report, finalized.ConfirmedTracks.Count);
         }
 
         private void DiskWriterLoop()

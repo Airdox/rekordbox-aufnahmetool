@@ -35,6 +35,7 @@ namespace DjStudio.Tests
             RunTest("Tracklist: Metadata Provider & FSM Integration", TestMetadataProvider);
             RunTest("Tracklist: Rekordbox deck labels, playback, switch and reset", TestRekordboxTrackSwitch);
             RunTest("Tracklist: Track confirmation thread-safety past 10s (Bug 1 regression)", TestTrackConfirmationThreadSafety);
+            RunTest("Tracklist: 5-Minute Duplicate Suppression and Cooldown Expiry (Prio 4)", TestDuplicateTrackSuppression);
 
             Console.WriteLine("--------------------------------------------------");
             Console.WriteLine($"RESULTS: {passed} passed, {failed} failed. Total: {passed + failed}");
@@ -261,6 +262,80 @@ namespace DjStudio.Tests
             Assert(fsm.Deck2.State == DeckPlayState.Candidate, "Deck 2 should become Candidate when crossfader opened");
         }
 
+        private static void TestDuplicateTrackSuppression()
+        {
+            // Cooldown of 300.0s (5 minutes), 10s minimum audibility
+            var fsm = new AudibilityFsm(channelThreshold: 0.80, minAudibleDuration: 10.0, mergeWindow: 15.0, duplicateCooldown: 300.0);
+            fsm.SetDeckMetadata(1, "Deep In The Night", "Serge Devant");
+            fsm.SetDeckMetadata(2, "Strobe", "deadmau5");
+
+            // 1. Play Track A on Deck 1 at t = 0s
+            fsm.UpdateFaders(1.0, 0.0, 0.50, 0.0);
+            Assert(fsm.Deck1.State == DeckPlayState.Candidate, "Deck 1 should be Candidate at t=0");
+
+            // At t = 10.5s: Confirmed!
+            fsm.Tick(10.5);
+            Assert(fsm.Deck1.State == DeckPlayState.ActivePlaying, "Deck 1 should be ActivePlaying");
+            Assert(fsm.ConfirmedTracks.Count == 1, "Track A should be confirmed (count=1)");
+            Assert(fsm.ConfirmedTracks[0].Title == "Deep In The Night", "First track should be Track A");
+
+            // At t = 30s: Fade out Deck 1
+            fsm.UpdateFaders(0.0, 0.0, 0.50, 30.0);
+            // At t = 46s: 16s elapsed in gap (> 15s merge window) -> Terminated
+            fsm.Tick(46.0);
+            Assert(fsm.Deck1.State == DeckPlayState.Inactive, "Deck 1 should be Inactive after gap");
+
+            // 2. Play Track B on Deck 2 at t = 50s
+            fsm.UpdateFaders(0.0, 1.0, 0.50, 50.0);
+            Assert(fsm.Deck2.State == DeckPlayState.Candidate, "Deck 2 should be Candidate");
+            // At t = 60.5s: Confirmed!
+            fsm.Tick(60.5);
+            Assert(fsm.ConfirmedTracks.Count == 2, "Track B should be confirmed (count=2)");
+            Assert(fsm.ConfirmedTracks[1].Title == "Strobe", "Second track should be Track B");
+
+            // 3. Play Track A AGAIN on Deck 1 at t = 70s (< 300s since 10.5s initial confirmation)
+            fsm.UpdateFaders(1.0, 1.0, 0.50, 70.0);
+            Assert(fsm.Deck1.State == DeckPlayState.Candidate, "Deck 1 should be Candidate");
+            // At t = 81.0s: 11s elapsed -> eligible for confirmation, but within 300s cooldown!
+            fsm.Tick(81.0);
+            Assert(fsm.Deck1.State == DeckPlayState.ActivePlaying, "Deck 1 state should still be ActivePlaying");
+            Assert(fsm.ConfirmedTracks.Count == 2, "Track A must be SUPPRESSED as duplicate! Count must remain 2");
+
+            // Fade out Deck 1 at t = 100s
+            fsm.UpdateFaders(0.0, 1.0, 0.50, 100.0);
+            fsm.Tick(116.0); // Terminated
+
+            // 4. Play Track A AGAIN at t = 280s (280 - 10.5 = 269.5 < 300s)
+            fsm.UpdateFaders(1.0, 0.0, 0.50, 280.0);
+            fsm.Tick(291.0); // 11s elapsed
+            Assert(fsm.ConfirmedTracks.Count == 2, "Track A still within 5-min cooldown! Count must remain 2");
+            fsm.UpdateFaders(0.0, 0.0, 0.50, 300.0);
+            fsm.Tick(316.0); // Terminated
+
+            // 5. Cooldown expiration test: At t = 312s, 312 - 10.5 = 301.5 >= 300s!
+            fsm.UpdateFaders(1.0, 0.0, 0.50, 312.0);
+            Assert(fsm.Deck1.State == DeckPlayState.Candidate, "Deck 1 Candidate for re-play after cooldown");
+            // At t = 323.0s: 11s elapsed -> Cooldown expired -> CONFIRMED as new track!
+            fsm.Tick(323.0);
+            Assert(fsm.ConfirmedTracks.Count == 3, "Track A must be CONFIRMED after 5-min cooldown expired! Count must be 3");
+            Assert(fsm.ConfirmedTracks[2].Title == "Deep In The Night", "Third track must be Track A re-added");
+
+            // 6. Provisional play test: Track C fader up for only 5s (< 10s min audibility)
+            fsm.SetDeckMetadata(2, "Ghosts 'n' Stuff", "deadmau5");
+            fsm.UpdateFaders(1.0, 1.0, 0.50, 330.0);
+            fsm.Tick(335.0); // only 5s
+            fsm.UpdateFaders(1.0, 0.0, 0.50, 335.1); // Deck 2 lowered before 10s
+            fsm.Tick(336.0);
+            Assert(fsm.Deck2.State == DeckPlayState.Inactive, "Deck 2 provisional candidate must be dropped");
+            Assert(fsm.ConfirmedTracks.Count == 3, "Provisional play must not confirm track");
+
+            // Now play Track C properly at t = 340s
+            fsm.UpdateFaders(1.0, 1.0, 0.50, 340.0);
+            fsm.Tick(351.0); // 11s elapsed -> CONFIRMED!
+            Assert(fsm.ConfirmedTracks.Count == 4, "Track C must be confirmed (provisional play did not block it)");
+            Assert(fsm.ConfirmedTracks[3].Title == "Ghosts 'n' Stuff", "Fourth track must be Track C");
+        }
+
         private static void TestAtomicPublisher()
         {
             string dir = Path.Combine(Path.GetTempPath(), $"test_pub_{Guid.NewGuid():N}");
@@ -334,8 +409,15 @@ namespace DjStudio.Tests
                     Mp3Bitrate = "192k",
                     OutputDirectory = dir,
                     OutputBaseName = "set_20261115",
-                    PreserveSourceWav = true,
-                    Tracklist = tracks
+                    PreserveSourceWav = false, // Verify one final audio file rule!
+                    Tracklist = tracks,
+                    Title = "Live at Club",
+                    Artist = "DJ Antigravity",
+                    Album = "Tour 2026",
+                    Genre = "Techno",
+                    Year = "2026",
+                    Date = "2026-11-16",
+                    Comment = "Recorded with DJ Recording Studio"
                 };
 
                 var report = ExportPipeline.Execute(srcWav, options);
@@ -344,6 +426,27 @@ namespace DjStudio.Tests
                 Assert(File.Exists(report.CueSheetPath), "CUE sheet must exist");
                 Assert(File.Exists(report.TracklistTextPath), "Tracklist TXT must exist");
                 Assert(Math.Abs(report.DurationSeconds - 1.0) < 0.25, $"Duration should be ~1.0s, was {report.DurationSeconds}");
+
+                // One final audio file rule: Source WAV must be deleted!
+                Assert(!File.Exists(srcWav), "Temporary source WAV must be deleted upon successful export");
+
+                // No partial or staging files left behind
+                var partials = Directory.GetFiles(dir, "*.partial");
+                Assert(partials.Length == 0, "No .partial files may remain in export directory");
+                var tmps = Directory.GetFiles(dir, ".tmp_*");
+                Assert(tmps.Length == 0, "No .tmp_* staging files may remain in export directory");
+
+                // Check CUE content
+                string cueText = File.ReadAllText(report.CueSheetPath);
+                Assert(cueText.Contains("PERFORMER \"DJ Antigravity\""), "CUE sheet must contain PERFORMER");
+                Assert(cueText.Contains("TITLE \"Live at Club\""), "CUE sheet must contain TITLE");
+                Assert(cueText.Contains("REM GENRE \"Techno\""), "CUE sheet must contain REM GENRE");
+                Assert(cueText.Contains("FILE \"set_20261115.mp3\" MP3"), "CUE sheet must reference MP3 audio file");
+
+                // Check TXT content
+                string txtText = File.ReadAllText(report.TracklistTextPath);
+                Assert(txtText.Contains("Mix:      Live at Club"), "TXT must contain Mix Title");
+                Assert(txtText.Contains("DJ:       DJ Antigravity"), "TXT must contain DJ");
             }
             finally
             {

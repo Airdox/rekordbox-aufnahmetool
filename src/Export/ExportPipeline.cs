@@ -16,6 +16,15 @@ namespace DjStudio.Core.Export
         public string OutputBaseName { get; set; }
         public bool PreserveSourceWav { get; set; } = false;
         public IReadOnlyList<TrackEntry> Tracklist { get; set; }
+
+        // Metadata tags
+        public string Title { get; set; }
+        public string Artist { get; set; }
+        public string Album { get; set; }
+        public string Genre { get; set; }
+        public string Year { get; set; }
+        public string Date { get; set; }
+        public string Comment { get; set; }
     }
 
     public sealed class ExportReport
@@ -34,6 +43,7 @@ namespace DjStudio.Core.Export
         public static ExportReport Execute(string sourceWavPath, ExportOptions options)
         {
             var report = new ExportReport();
+            options = options ?? new ExportOptions();
 
             if (!File.Exists(sourceWavPath))
             {
@@ -59,11 +69,14 @@ namespace DjStudio.Core.Export
                 Directory.CreateDirectory(outDir);
             }
 
+            // Clean up any stale leftover partial or tmp export files in outDir
+            CleanStaleStagingFiles(outDir);
+
             string baseName = string.IsNullOrWhiteSpace(options.OutputBaseName)
                 ? Path.GetFileNameWithoutExtension(sourceWavPath)
                 : options.OutputBaseName;
 
-            string ext = options.TargetFormat.ToLowerInvariant().TrimStart('.');
+            string ext = (options.TargetFormat ?? "mp3").ToLowerInvariant().TrimStart('.');
             if (ext != "wav" && ext != "flac" && ext != "mp3")
             {
                 ext = "mp3";
@@ -81,12 +94,13 @@ namespace DjStudio.Core.Export
                 counter++;
             }
 
-            string stagingPath = Path.Combine(outDir, $"{baseName}.{Guid.NewGuid():N}.partial");
+            // Staging file uses hidden dot-prefix and audio extension on the same destination volume
+            string stagingPath = Path.Combine(outDir, $".tmp_{Guid.NewGuid():N}.{ext}");
 
             try
             {
-                // Step 1: Encode
-                string encoderArgs = BuildEncoderArgs(sourceWavPath, stagingPath, ext, options.Mp3Bitrate);
+                // Step 1: Encode with full metadata
+                string encoderArgs = BuildEncoderArgs(sourceWavPath, stagingPath, ext, options.Mp3Bitrate, options);
                 var psi = new ProcessStartInfo
                 {
                     FileName = "ffmpeg",
@@ -105,8 +119,8 @@ namespace DjStudio.Core.Export
                     if (process.ExitCode != 0 || !File.Exists(stagingPath))
                     {
                         report.ErrorMessage = $"FFmpeg encoding failed (code {process.ExitCode}): {stderr}";
-                        if (File.Exists(stagingPath)) File.Delete(stagingPath);
-                        return report;
+                        TryDeleteFile(stagingPath);
+                        return report; // Source WAV remains safe!
                     }
                 }
 
@@ -115,8 +129,8 @@ namespace DjStudio.Core.Export
                 if (!val.IsValid)
                 {
                     report.ErrorMessage = $"Exported file failed validation: {val.ErrorMessage}";
-                    if (File.Exists(stagingPath)) File.Delete(stagingPath);
-                    return report; // Source WAV remains untouched!
+                    TryDeleteFile(stagingPath);
+                    return report; // Source WAV remains safe!
                 }
 
                 // Step 3: Atomic Publish
@@ -126,24 +140,22 @@ namespace DjStudio.Core.Export
                 if (options.Tracklist != null && options.Tracklist.Count > 0)
                 {
                     string cuePath = Path.Combine(outDir, $"{Path.GetFileNameWithoutExtension(finalPath)}.cue");
-                    WriteCueSheet(cuePath, targetFileName, options.Tracklist);
+                    WriteCueSheet(cuePath, targetFileName, options.Tracklist, options);
                     report.CueSheetPath = cuePath;
 
                     string txtPath = Path.Combine(outDir, $"{Path.GetFileNameWithoutExtension(finalPath)}_tracklist.txt");
-                    WriteTracklistText(txtPath, options.Tracklist);
+                    WriteTracklistText(txtPath, options.Tracklist, options);
                     report.TracklistTextPath = txtPath;
                 }
 
-                // Step 5: Safe Cleanup
+                // Step 5: Safe Cleanup - enforce the one final audio file rule!
+                // Only delete sourceWavPath after verified publication of finalPath.
                 if (!options.PreserveSourceWav && File.Exists(sourceWavPath))
                 {
-                    try
+                    // Do not delete if sourceWavPath is somehow identical to finalPath
+                    if (!string.Equals(Path.GetFullPath(sourceWavPath), Path.GetFullPath(finalPath), StringComparison.OrdinalIgnoreCase))
                     {
-                        File.Delete(sourceWavPath);
-                    }
-                    catch
-                    {
-                        // Ignore deletion error; final output is already published safely
+                        TryDeleteFile(sourceWavPath);
                     }
                 }
 
@@ -155,57 +167,171 @@ namespace DjStudio.Core.Export
             }
             catch (Exception ex)
             {
-                if (File.Exists(stagingPath))
-                {
-                    try { File.Delete(stagingPath); } catch { }
-                }
                 report.ErrorMessage = $"Export pipeline exception: {ex.Message}";
                 return report;
             }
-        }
-
-        private static string BuildEncoderArgs(string source, string staging, string format, string bitrate)
-        {
-            switch (format)
+            finally
             {
-                case "flac":
-                    return $"-v error -y -i \"{source}\" -c:a flac -sample_fmt s32 -f flac \"{staging}\"";
-                case "wav":
-                    return $"-v error -y -i \"{source}\" -c:a pcm_s24le -f wav \"{staging}\"";
-                case "mp3":
-                default:
-                    return $"-v error -y -i \"{source}\" -c:a libmp3lame -b:a {bitrate} -write_xing 1 -f mp3 \"{staging}\"";
+                // Ensure temporary staging file is never abandoned
+                TryDeleteFile(stagingPath);
             }
         }
 
-        public static void WriteCueSheet(string cuePath, string audioFileName, IReadOnlyList<TrackEntry> tracks)
+        private static void CleanStaleStagingFiles(string directory)
+        {
+            try
+            {
+                var dirInfo = new DirectoryInfo(directory);
+                foreach (var file in dirInfo.EnumerateFiles(".tmp_*"))
+                {
+                    TryDeleteFile(file.FullName);
+                }
+                foreach (var file in dirInfo.EnumerateFiles("*.partial"))
+                {
+                    TryDeleteFile(file.FullName);
+                }
+            }
+            catch
+            {
+                // Ignore cleanup warnings
+            }
+        }
+
+        private static void TryDeleteFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch
+            {
+                // Best effort cleanup
+            }
+        }
+
+        private static string BuildEncoderArgs(string source, string staging, string format, string bitrate, ExportOptions options)
+        {
+            var sb = new StringBuilder();
+            sb.Append("-v error -y -i \"").Append(source).Append("\" ");
+
+            // Metadata tags
+            if (options != null)
+            {
+                if (!string.IsNullOrWhiteSpace(options.Title))
+                    sb.Append("-metadata title=\"").Append(EscapeFfmpegMeta(options.Title)).Append("\" ");
+                if (!string.IsNullOrWhiteSpace(options.Artist))
+                    sb.Append("-metadata artist=\"").Append(EscapeFfmpegMeta(options.Artist)).Append("\" ");
+                if (!string.IsNullOrWhiteSpace(options.Album))
+                    sb.Append("-metadata album=\"").Append(EscapeFfmpegMeta(options.Album)).Append("\" ");
+                if (!string.IsNullOrWhiteSpace(options.Genre))
+                    sb.Append("-metadata genre=\"").Append(EscapeFfmpegMeta(options.Genre)).Append("\" ");
+                if (!string.IsNullOrWhiteSpace(options.Year))
+                    sb.Append("-metadata date=\"").Append(EscapeFfmpegMeta(options.Year)).Append("\" ");
+                else if (!string.IsNullOrWhiteSpace(options.Date))
+                    sb.Append("-metadata date=\"").Append(EscapeFfmpegMeta(options.Date)).Append("\" ");
+                if (!string.IsNullOrWhiteSpace(options.Comment))
+                    sb.Append("-metadata comment=\"").Append(EscapeFfmpegMeta(options.Comment)).Append("\" ");
+            }
+
+            switch (format)
+            {
+                case "flac":
+                    sb.Append("-c:a flac -sample_fmt s32 -f flac \"").Append(staging).Append("\"");
+                    break;
+                case "wav":
+                    sb.Append("-c:a pcm_s24le -f wav \"").Append(staging).Append("\"");
+                    break;
+                case "mp3":
+                default:
+                    string br = string.IsNullOrWhiteSpace(bitrate) ? "192k" : bitrate;
+                    sb.Append($"-c:a libmp3lame -b:a {br} -write_xing 1 -id3v2_version 3 -f mp3 \"").Append(staging).Append("\"");
+                    break;
+            }
+            return sb.ToString();
+        }
+
+        private static string EscapeFfmpegMeta(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            return value.Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ");
+        }
+
+        public static void WriteCueSheet(string cuePath, string audioFileName, IReadOnlyList<TrackEntry> tracks, ExportOptions options = null)
         {
             using (var sw = new StreamWriter(cuePath, false, Encoding.UTF8))
             {
-                sw.WriteLine($"FILE \"{audioFileName}\" WAVE");
-                int index = 1;
-                foreach (var track in tracks)
+                if (options != null)
                 {
-                    sw.WriteLine($"  TRACK {index:D2} AUDIO");
-                    sw.WriteLine($"    TITLE \"{EscapeCue(track.Title ?? "Unknown Title")}\"");
-                    sw.WriteLine($"    PERFORMER \"{EscapeCue(track.Artist ?? "Unknown Artist")}\"");
-                    var ts = TimeSpan.FromSeconds(track.StartSeconds);
-                    int frames = (int)((track.StartSeconds - Math.Floor(track.StartSeconds)) * 75.0);
-                    sw.WriteLine($"    INDEX 01 {ts.Minutes:D2}:{ts.Seconds:D2}:{frames:D2}");
-                    index++;
+                    if (!string.IsNullOrWhiteSpace(options.Artist))
+                        sw.WriteLine($"PERFORMER \"{EscapeCue(options.Artist)}\"");
+                    if (!string.IsNullOrWhiteSpace(options.Title))
+                        sw.WriteLine($"TITLE \"{EscapeCue(options.Title)}\"");
+                    if (!string.IsNullOrWhiteSpace(options.Album))
+                        sw.WriteLine($"REM ALBUM \"{EscapeCue(options.Album)}\"");
+                    if (!string.IsNullOrWhiteSpace(options.Genre))
+                        sw.WriteLine($"REM GENRE \"{EscapeCue(options.Genre)}\"");
+                    if (!string.IsNullOrWhiteSpace(options.Date))
+                        sw.WriteLine($"REM DATE \"{EscapeCue(options.Date)}\"");
+                    else if (!string.IsNullOrWhiteSpace(options.Year))
+                        sw.WriteLine($"REM DATE \"{EscapeCue(options.Year)}\"");
+                    if (!string.IsNullOrWhiteSpace(options.Comment))
+                        sw.WriteLine($"REM COMMENT \"{EscapeCue(options.Comment)}\"");
+                }
+
+                string fileType = "WAVE";
+                string ext = Path.GetExtension(audioFileName).ToLowerInvariant();
+                if (ext == ".mp3") fileType = "MP3";
+                else if (ext == ".flac") fileType = "FLAC";
+
+                sw.WriteLine($"FILE \"{audioFileName}\" {fileType}");
+                int index = 1;
+                if (tracks != null)
+                {
+                    foreach (var track in tracks)
+                    {
+                        sw.WriteLine($"  TRACK {index:D2} AUDIO");
+                        sw.WriteLine($"    TITLE \"{EscapeCue(track.Title ?? "Unknown Title")}\"");
+                        sw.WriteLine($"    PERFORMER \"{EscapeCue(track.Artist ?? "Unknown Artist")}\"");
+                        var ts = TimeSpan.FromSeconds(track.StartSeconds);
+                        int frames = (int)((track.StartSeconds - Math.Floor(track.StartSeconds)) * 75.0);
+                        sw.WriteLine($"    INDEX 01 {ts.Minutes:D2}:{ts.Seconds:D2}:{frames:D2}");
+                        index++;
+                    }
                 }
             }
         }
 
-        public static void WriteTracklistText(string txtPath, IReadOnlyList<TrackEntry> tracks)
+        public static void WriteTracklistText(string txtPath, IReadOnlyList<TrackEntry> tracks, ExportOptions options = null)
         {
             using (var sw = new StreamWriter(txtPath, false, Encoding.UTF8))
             {
                 sw.WriteLine("DJ RECORDING STUDIO - TRACKLIST");
                 sw.WriteLine("================================");
-                foreach (var track in tracks)
+                if (options != null)
                 {
-                    sw.WriteLine(track.ToString());
+                    if (!string.IsNullOrWhiteSpace(options.Title))
+                        sw.WriteLine($"Mix:      {options.Title}");
+                    if (!string.IsNullOrWhiteSpace(options.Artist))
+                        sw.WriteLine($"DJ:       {options.Artist}");
+                    if (!string.IsNullOrWhiteSpace(options.Album))
+                        sw.WriteLine($"Album:    {options.Album}");
+                    if (!string.IsNullOrWhiteSpace(options.Date) || !string.IsNullOrWhiteSpace(options.Year))
+                        sw.WriteLine($"Datum:    {options.Date ?? options.Year}");
+                    if (!string.IsNullOrWhiteSpace(options.Genre))
+                        sw.WriteLine($"Genre:    {options.Genre}");
+                    sw.WriteLine("--------------------------------");
+                }
+                if (tracks != null && tracks.Count > 0)
+                {
+                    foreach (var track in tracks)
+                    {
+                        sw.WriteLine(track.ToString());
+                    }
+                }
+                else
+                {
+                    sw.WriteLine("(Keine Tracks erkannt)");
                 }
             }
         }

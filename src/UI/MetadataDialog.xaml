@@ -1,0 +1,170 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Aufnahme abschließen · Mix-Metadaten &amp; Export"
+        Height="620" Width="580" MinHeight="560" MinWidth="520"
+        Background="#18181B" Foreground="#F4F4F5"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
+
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#27272A"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#A1A1AA"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#27272A"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <!-- Header -->
+            <RowDefinition Height="Auto"/>
+            <!-- Form Body -->
+            <RowDefinition Height="*"/>
+            <!-- Action Footer -->
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#121214" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="🎧" FontSize="24" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="AUFNAHME BEENDET · METADATEN SPEICHERN" FontSize="13" FontWeight="Bold" Foreground="#06B6D4"/>
+                    <TextBlock Name="SummaryTextBlock" Text="Dauer: 00:00:00 · 0 Tracks erkannt · WAV gesichert" FontSize="11" Foreground="#10B981" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Form Body -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,14">
+            <StackPanel>
+                <!-- Row: Title & Artist -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="MIX-TITEL" Margin="0,0,0,4"/>
+                        <TextBox Name="TitleTextBox" Text="DJ Set"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="DJ / INTERPRET" Margin="0,0,0,4"/>
+                        <TextBox Name="ArtistTextBox" Text="DJ"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row: Album / Event & Genre -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="ALBUM / EVENT" Margin="0,0,0,4"/>
+                        <TextBox Name="AlbumTextBox" Text="Live Mixes"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="GENRE" Margin="0,0,0,4"/>
+                        <TextBox Name="GenreTextBox" Text="Electronic"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row: Year & Date -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="JAHR" Margin="0,0,0,4"/>
+                        <TextBox Name="YearTextBox" Text="2026"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="DATUM (JJJJ-MM-TT)" Margin="0,0,0,4"/>
+                        <TextBox Name="DateTextBox" Text="2026-11-16"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Comment -->
+                <StackPanel Margin="0,0,0,10">
+                    <TextBlock Text="KOMMENTAR" Margin="0,0,0,4"/>
+                    <TextBox Name="CommentTextBox" Text="Recorded with DJ Recording Studio"/>
+                </StackPanel>
+
+                <!-- Target Filename (without extension) -->
+                <StackPanel Margin="0,0,0,10">
+                    <Grid>
+                        <TextBlock Text="DATEINAME (OHNE ENDUNG)" Margin="0,0,0,4"/>
+                        <TextBlock Text="Wird automatisch vorgeschlagen, frei editierbar" FontSize="10" Foreground="#71717A" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <TextBox Name="FilenameTextBox" Text="DJ_Set_20261116"/>
+                </StackPanel>
+
+                <!-- Format Selection -->
+                <StackPanel Margin="0,0,0,10">
+                    <TextBlock Text="AUDIO-ZIELFORMAT" Margin="0,0,0,4"/>
+                    <ComboBox Name="DialogFormatComboBox" Height="30" VerticalContentAlignment="Center" Background="#27272A" Foreground="#FFFFFF">
+                        <ComboBoxItem Content="MP3 (320 kbps High Quality)" Tag="mp3_320" IsSelected="True"/>
+                        <ComboBoxItem Content="MP3 (192 kbps Standard)" Tag="mp3_192"/>
+                        <ComboBoxItem Content="FLAC (24-bit Lossless)" Tag="flac"/>
+                        <ComboBoxItem Content="WAV (24-bit PCM Master)" Tag="wav"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <!-- Output Folder -->
+                <StackPanel Margin="0,0,0,6">
+                    <TextBlock Text="ZIELORDNER" Margin="0,0,0,4"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Name="OutputDirTextBox" Grid.Column="0" IsReadOnly="False"/>
+                        <Button Name="BrowseFolderButton" Grid.Column="2" Content="📁 Durchsuchen..."/>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Action Footer -->
+        <Grid Grid.Row="2">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button Name="CancelButton" Content="Nur WAV behalten" Background="#27272A" Foreground="#A1A1AA"
+                        ToolTip="Schließt den Dialog ohne Neukodierung. Die unkomprimierte temporäre WAV-Aufnahme bleibt erhalten."/>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Name="SaveButton" Content="💾 Speichern &amp; Exportieren" Background="#06B6D4" Foreground="#000000" FontWeight="Bold" Padding="18,8"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

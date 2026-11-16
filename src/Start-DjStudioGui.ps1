@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = './artifacts/recordings',
@@ -42,6 +42,8 @@ $meterLeftBar = $window.FindName("MeterLeftBar")
 $meterRightBar = $window.FindName("MeterRightBar")
 $meterLeftText = $window.FindName("MeterLeftText")
 $meterRightText = $window.FindName("MeterRightText")
+$peakDbfsText = $window.FindName("PeakDbfsText")
+$clippingIndicator = $window.FindName("ClippingIndicator")
 $ch1FaderBar = $window.FindName("Ch1FaderBar")
 $ch2FaderBar = $window.FindName("Ch2FaderBar")
 $crossfaderBar = $window.FindName("CrossfaderBar")
@@ -55,9 +57,83 @@ $statusMsgText = $window.FindName("StatusMessageText")
 $dropoutText = $window.FindName("DropoutText")
 $waveformCanvas = $window.FindName("WaveformCanvas")
 
-$script:chosenOutputDir = [System.IO.Path]::GetFullPath($OutputDirectory, $PWD.ProviderPath)
+# ----------------------------------------------------
+# Settings Persistence (%APPDATA%\DJRecordingStudio\settings.json) - Prio 6
+# ----------------------------------------------------
+$settingsDir = Join-Path $env:APPDATA "DJRecordingStudio"
+$settingsPath = Join-Path $settingsDir "settings.json"
+
+function Load-AppSettings {
+    $fallbackDir = [System.IO.Path]::GetFullPath($OutputDirectory, $PWD.ProviderPath)
+    $settings = [PSCustomObject]@{
+        OutputDirectory = $fallbackDir
+        DefaultFormat   = "mp3_320"
+        DefaultArtist   = "DJ"
+        DefaultGenre    = "Electronic"
+        DefaultAlbum    = "Live Mixes"
+        MuteOutput      = $false
+    }
+
+    if (Test-Path $settingsPath) {
+        try {
+            $json = Get-Content $settingsPath -Raw | ConvertFrom-Json
+            if ($json.OutputDirectory) {
+                $savedPath = $json.OutputDirectory
+                $driveRoot = [System.IO.Path]::GetPathRoot($savedPath)
+                if ([System.IO.Directory]::Exists($driveRoot)) {
+                    $settings.OutputDirectory = $savedPath
+                }
+                else {
+                    # Saved drive is disconnected: friendly notice, offer re-selection
+                    [System.Windows.MessageBox]::Show(
+                        $window,
+                        "Das zuvor gespeicherte Zielverzeichnis '$savedPath' ist derzeit nicht verfügbar (z. B. externes Laufwerk getrennt).`n`nEs wird vorübergehend das Standard-Verzeichnis verwendet. Bitte Zielverzeichnis prüfen oder neu auswählen.",
+                        "Zielverzeichnis nicht verfügbar",
+                        [System.Windows.MessageBoxButton]::OK,
+                        [System.Windows.MessageBoxImage]::Warning
+                    ) | Out-Null
+                }
+            }
+            if ($json.DefaultFormat) { $settings.DefaultFormat = $json.DefaultFormat }
+            if ($json.DefaultArtist) { $settings.DefaultArtist = $json.DefaultArtist }
+            if ($json.DefaultGenre) { $settings.DefaultGenre = $json.DefaultGenre }
+            if ($json.DefaultAlbum) { $settings.DefaultAlbum = $json.DefaultAlbum }
+            if ($null -ne $json.MuteOutput) { $settings.MuteOutput = [bool]$json.MuteOutput }
+        }
+        catch {
+            # Ignore load exceptions and proceed with defaults
+        }
+    }
+    return $settings
+}
+
+function Save-AppSettings {
+    param($settingsObj)
+    try {
+        if (-not (Test-Path $settingsDir)) {
+            New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
+        }
+        $settingsObj | ConvertTo-Json -Depth 4 | Set-Content -Path $settingsPath -Encoding UTF8
+    }
+    catch {
+        # Best effort persistence
+    }
+}
+
+$script:appSettings = Load-AppSettings
+$script:chosenOutputDir = $script:appSettings.OutputDirectory
 if (-not (Test-Path $script:chosenOutputDir)) {
-    New-Item -ItemType Directory -Path $script:chosenOutputDir -Force | Out-Null
+    try { New-Item -ItemType Directory -Path $script:chosenOutputDir -Force | Out-Null } catch { }
+}
+
+# Apply saved format selection
+if ($script:appSettings.DefaultFormat) {
+    foreach ($item in $formatCombo.Items) {
+        if ($item.Tag -eq $script:appSettings.DefaultFormat) {
+            $formatCombo.SelectedItem = $item
+            break
+        }
+    }
 }
 
 # Populate Audio Endpoints
@@ -141,6 +217,8 @@ $openFolderBtn.Add_Click({
         $dialog.SelectedPath = $script:chosenOutputDir
         if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             $script:chosenOutputDir = $dialog.SelectedPath
+            $script:appSettings.OutputDirectory = $script:chosenOutputDir
+            Save-AppSettings $script:appSettings
             Update-DiskDisplay
         }
     })
@@ -195,6 +273,149 @@ function Show-RecordingResult {
     }
 }
 
+# ----------------------------------------------------
+# Metadata Dialog (Modeled after Rekordbox) - Prio 2
+# ----------------------------------------------------
+function Show-MetadataExportDialog {
+    param(
+        [DjStudio.Core.Session.RecordingFinalizedEventArgs] $finalized
+    )
+
+    $metaXamlPath = Join-Path $srcDir 'UI\MetadataDialog.xaml'
+    $metaStream = [System.IO.File]::OpenRead($metaXamlPath)
+    $dialog = [System.Windows.Markup.XamlReader]::Load($metaStream)
+    $metaStream.Dispose()
+    $dialog.Owner = $window
+
+    # Controls
+    $titleBox = $dialog.FindName("TitleTextBox")
+    $artistBox = $dialog.FindName("ArtistTextBox")
+    $albumBox = $dialog.FindName("AlbumTextBox")
+    $genreBox = $dialog.FindName("GenreTextBox")
+    $yearBox = $dialog.FindName("YearTextBox")
+    $dateBox = $dialog.FindName("DateTextBox")
+    $commentBox = $dialog.FindName("CommentTextBox")
+    $filenameBox = $dialog.FindName("FilenameTextBox")
+    $dialogFormatCombo = $dialog.FindName("DialogFormatComboBox")
+    $outputDirBox = $dialog.FindName("OutputDirTextBox")
+    $browseFolderBtn = $dialog.FindName("BrowseFolderButton")
+    $summaryText = $dialog.FindName("SummaryTextBlock")
+    $saveBtn = $dialog.FindName("SaveButton")
+    $cancelBtn = $dialog.FindName("CancelButton")
+
+    $now = Get-Date
+    $titleBox.Text = "DJ Set $($now.ToString('yyyy-MM-dd HH:mm'))"
+    $artistBox.Text = if ($script:appSettings.DefaultArtist) { $script:appSettings.DefaultArtist } else { "DJ" }
+    $albumBox.Text = if ($script:appSettings.DefaultAlbum) { $script:appSettings.DefaultAlbum } else { "Live Mixes" }
+    $genreBox.Text = if ($script:appSettings.DefaultGenre) { $script:appSettings.DefaultGenre } else { "Electronic" }
+    $yearBox.Text = $now.ToString("yyyy")
+    $dateBox.Text = $now.ToString("yyyy-MM-dd")
+    $commentBox.Text = "Recorded with DJ Recording Studio"
+    $outputDirBox.Text = $script:chosenOutputDir
+
+    # Dynamic filename update
+    $script:userManuallyEditedFilename = $false
+    function Update-SuggestedFilename {
+        if ($script:userManuallyEditedFilename) { return }
+        $cleanArtist = ($artistBox.Text -replace '[\\/:*?"<>|]', '').Trim()
+        $cleanTitle = ($titleBox.Text -replace '[\\/:*?"<>|]', '').Trim()
+        $stamp = $now.ToString("yyyyMMdd_HHmmss")
+        if ($cleanArtist -and $cleanTitle) {
+            $filenameBox.Text = "${cleanArtist} - ${cleanTitle}_${stamp}"
+        } elseif ($cleanTitle) {
+            $filenameBox.Text = "${cleanTitle}_${stamp}"
+        } else {
+            $filenameBox.Text = "DJ_Set_${stamp}"
+        }
+    }
+    Update-SuggestedFilename
+
+    $titleBox.Add_TextChanged({ Update-SuggestedFilename })
+    $artistBox.Add_TextChanged({ Update-SuggestedFilename })
+    $filenameBox.Add_KeyDown({ $script:userManuallyEditedFilename = $true })
+
+    # Match main window format selection
+    if ($formatCombo.SelectedItem) {
+        $currentTag = $formatCombo.SelectedItem.Tag
+        foreach ($item in $dialogFormatCombo.Items) {
+            if ($item.Tag -eq $currentTag) {
+                $dialogFormatCombo.SelectedItem = $item
+                break
+            }
+        }
+    }
+
+    $summaryText.Text = "Dauer: $([TimeSpan]::FromSeconds($finalized.DurationSeconds).ToString('hh\:mm\:ss')) · $($finalized.ConfirmedTracks.Count) Tracks erkannt · Temporäre WAV gesichert"
+
+    $browseFolderBtn.Add_Click({
+        $fbd = New-Object System.Windows.Forms.FolderBrowserDialog
+        $fbd.SelectedPath = $outputDirBox.Text
+        if ($fbd.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+            $outputDirBox.Text = $fbd.SelectedPath
+        }
+    })
+
+    $script:dialogExportOptions = $null
+
+    $saveBtn.Add_Click({
+        $fmt = 'mp3'
+        $bitrate = '320k'
+        if ($dialogFormatCombo.SelectedItem) {
+            $tag = $dialogFormatCombo.SelectedItem.Tag
+            if ($tag -eq 'mp3_192') { $fmt = 'mp3'; $bitrate = '192k' }
+            elseif ($tag -eq 'mp3_320') { $fmt = 'mp3'; $bitrate = '320k' }
+            elseif ($tag -eq 'flac') { $fmt = 'flac' }
+            elseif ($tag -eq 'wav') { $fmt = 'wav' }
+        }
+
+        $cleanBaseName = ($filenameBox.Text -replace '[\\/:*?"<>|]', '').Trim()
+        if ([string]::IsNullOrWhiteSpace($cleanBaseName)) {
+            $cleanBaseName = "DJ_Set_$($now.ToString('yyyyMMdd_HHmmss'))"
+        }
+
+        $targetDir = $outputDirBox.Text
+        if (-not (Test-Path $targetDir)) {
+            try { New-Item -ItemType Directory -Path $targetDir -Force | Out-Null } catch { }
+        }
+
+        # Update and persist user settings
+        $script:chosenOutputDir = $targetDir
+        $script:appSettings.OutputDirectory = $targetDir
+        $script:appSettings.DefaultArtist = $artistBox.Text
+        $script:appSettings.DefaultGenre = $genreBox.Text
+        $script:appSettings.DefaultAlbum = $albumBox.Text
+        $script:appSettings.DefaultFormat = $dialogFormatCombo.SelectedItem.Tag
+        Save-AppSettings $script:appSettings
+        Update-DiskDisplay
+
+        $options = New-Object DjStudio.Core.Export.ExportOptions
+        $options.TargetFormat      = $fmt
+        $options.Mp3Bitrate        = $bitrate
+        $options.OutputDirectory   = $targetDir
+        $options.OutputBaseName    = $cleanBaseName
+        $options.PreserveSourceWav = $false # ONE FINAL AUDIO FILE RULE!
+        $options.Title             = $titleBox.Text
+        $options.Artist            = $artistBox.Text
+        $options.Album             = $albumBox.Text
+        $options.Genre             = $genreBox.Text
+        $options.Year              = $yearBox.Text
+        $options.Date              = $dateBox.Text
+        $options.Comment           = $commentBox.Text
+        $options.Tracklist         = $finalized.ConfirmedTracks
+
+        $script:dialogExportOptions = $options
+        $dialog.Close()
+    })
+
+    $cancelBtn.Add_Click({
+        $script:dialogExportOptions = $null
+        $dialog.Close()
+    })
+
+    [void]$dialog.ShowDialog()
+    return $script:dialogExportOptions
+}
+
 # Record Button Click
 $recordButton.Add_Click({
         if ($session.IsRecording) { return }
@@ -213,13 +434,12 @@ $recordButton.Add_Click({
             elseif ($tag -eq 'wav') { $fmt = 'wav' }
         }
 
-        $options = [DjStudio.Core.Export.ExportOptions]@{
-            TargetFormat      = $fmt
-            Mp3Bitrate        = $bitrate
-            OutputDirectory   = $script:chosenOutputDir
-            OutputBaseName    = "DJ_Set_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
-            PreserveSourceWav = $true
-        }
+        $options = New-Object DjStudio.Core.Export.ExportOptions
+        $options.TargetFormat      = $fmt
+        $options.Mp3Bitrate        = $bitrate
+        $options.OutputDirectory   = $script:chosenOutputDir
+        $options.OutputBaseName    = "DJ_Set_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+        $options.PreserveSourceWav = $false
 
         $started = $session.Start($selectedEndpoint.Id, $script:chosenOutputDir, $options.OutputBaseName,
             $options, ($selectedEndpoint.Flow -eq 'Capture'))
@@ -257,20 +477,56 @@ $pauseButton.Add_Click({
         }
     })
 
-# Stop Button Click
+# Stop Button Click: Decouple Stop from Encoding & Show Metadata Dialog
 $stopButton.Add_Click({
         if (-not $session.IsRecording) { return }
-        $statusMsgText.Text = "■ Stoppe Aufnahme & kodiere Zielformat..."
+        $statusMsgText.Text = "■ Stoppe Aufnahme & sichere temporäre WAV-Audiodatei..."
         $recordButton.IsEnabled = $false
         $pauseButton.IsEnabled = $false
         $stopButton.IsEnabled = $false
 
-        $script:stopTask = $session.StopAsync()
+        # Step 1: Finalize WAV capture safely on disk
+        $finalized = $session.FinalizeRecording()
+        Start-LiveMonitoring
+        Update-TracklistDisplay
+
+        if (-not $finalized.Succeeded) {
+            $statusMsgText.Text = "❌ Aufnahme-Fehler: $($finalized.ErrorMessage)"
+            $recordButton.IsEnabled = $true
+            $endpointCombo.IsEnabled = $true
+            $formatCombo.IsEnabled = $true
+            return
+        }
+
+        # Step 2: Open metadata dialog modally
+        $exportOpts = Show-MetadataExportDialog $finalized
+        if ($null -ne $exportOpts) {
+            # User clicked "Speichern & Exportieren"
+            $statusMsgText.Text = "⏳ Exportiere Mix nach $($exportOpts.TargetFormat.ToUpper()) & erstelle Begleitdateien..."
+            $script:stopTask = [System.Threading.Tasks.Task]::Run({
+                $report = $session.ExportRecording($exportOpts)
+                return [DjStudio.Core.Session.SessionCompletedEventArgs]::new($report, $exportOpts.Tracklist.Count)
+            })
+        }
+        else {
+            # User clicked "Nur WAV behalten"
+            $statusMsgText.Text = "✔ Unkomprimierte WAV gesichert: $([System.IO.Path]::GetFileName($finalized.SourceWavPath))"
+            $audibilityText.Text = "WAV GESICHERT"
+            $audibilityText.Foreground = [System.Windows.Media.Brushes]::MediumSeaGreen
+            $recordButton.IsEnabled = $true
+            $endpointCombo.IsEnabled = $true
+            $formatCombo.IsEnabled = $true
+            $selected = $endpointCombo.SelectedItem.Tag
+            $muteOutputBox.IsEnabled = $selected.Flow -eq 'Render' -and $selected.Name -notmatch 'FLX4'
+            $pauseButton.Content = '❚❚ PAUSE'
+        }
     })
 
 # Waveform history (Dual-channel split stereo)
 $script:waveformHistoryL = New-Object System.Collections.Generic.List[double]
 $script:waveformHistoryR = New-Object System.Collections.Generic.List[double]
+$script:waveformClippingHistory = New-Object System.Collections.Generic.List[bool]
+$script:clippingUntil = 0
 
 # 50ms (20Hz) UI Refresh Timer
 $timer = New-Object System.Windows.Threading.DispatcherTimer
@@ -311,7 +567,7 @@ $timer.Add_Tick({
             else { $audibilityText.Text = "ÜBERGANG / DROPOUT" }
         }
 
-        # Real Audio Stereo Meters (Left & Right Channels directly from WASAPI incoming audio stream)
+        # Real Audio Stereo Meters & True Peak / Clipping Detection (Prio 5)
         $peakL = $session.PeakLeftDbfs
         $peakR = $session.PeakRightDbfs
 
@@ -323,15 +579,38 @@ $timer.Add_Tick({
         $meterLeftText.Text = if ($lvl1 -le -59.0) { "-inf dB" } else { "$($lvl1.ToString('F1')) dB" }
         $meterRightText.Text = if ($lvl2 -le -59.0) { "-inf dB" } else { "$($lvl2.ToString('F1')) dB" }
 
+        # True Peak dBFS Readout
+        if ($peakDbfsText) {
+            $t1 = if ($lvl1 -le -59.0) { "-inf" } else { $lvl1.ToString("F1") }
+            $t2 = if ($lvl2 -le -59.0) { "-inf" } else { $lvl2.ToString("F1") }
+            $peakDbfsText.Text = "L: $t1 dBFS  |  R: $t2 dBFS"
+        }
+
+        # Clipping Detection with 2-second latch
+        $isClippingNow = ($session.PeakLeft -ge 0.999) -or ($session.PeakRight -ge 0.999) -or ($peakL -ge -0.05) -or ($peakR -ge -0.05)
+        if ($isClippingNow) {
+            $script:clippingUntil = [System.Environment]::TickCount64 + 2000
+        }
+        if ($clippingIndicator) {
+            if ([System.Environment]::TickCount64 -lt $script:clippingUntil) {
+                $clippingIndicator.Visibility = [System.Windows.Visibility]::Visible
+            }
+            else {
+                $clippingIndicator.Visibility = [System.Windows.Visibility]::Hidden
+            }
+        }
+
         # Dual-Channel Stereo Waveform Strip (Upper = Left Channel Cyan, Lower = Right Channel Emerald)
         $normL = [Math]::Clamp(($lvl1 + 60.0) / 60.0, 0.02, 1.0)
         $normR = [Math]::Clamp(($lvl2 + 60.0) / 60.0, 0.02, 1.0)
 
         $script:waveformHistoryL.Add($normL)
         $script:waveformHistoryR.Add($normR)
+        $script:waveformClippingHistory.Add($isClippingNow)
         if ($script:waveformHistoryL.Count -gt 120) {
             $script:waveformHistoryL.RemoveAt(0)
             $script:waveformHistoryR.RemoveAt(0)
+            $script:waveformClippingHistory.RemoveAt(0)
         }
 
         $w = $waveformCanvas.ActualWidth
@@ -341,20 +620,48 @@ $timer.Add_Tick({
             $bw = $w / 120.0
             $halfH = $h / 2.0
 
+            # 0 dBFS Ceiling reference lines (Top and Bottom)
+            $ceilTop = New-Object System.Windows.Shapes.Line
+            $ceilTop.X1 = 0; $ceilTop.Y1 = 0.5; $ceilTop.X2 = $w; $ceilTop.Y2 = 0.5
+            $ceilTop.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(80, 239, 68, 68)) # 0 dBFS ceiling
+            $ceilTop.StrokeThickness = 1
+            [void]$waveformCanvas.Children.Add($ceilTop)
+
+            $ceilBottom = New-Object System.Windows.Shapes.Line
+            $ceilBottom.X1 = 0; $ceilBottom.Y1 = $h - 0.5; $ceilBottom.X2 = $w; $ceilBottom.Y2 = $h - 0.5
+            $ceilBottom.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(80, 239, 68, 68)) # 0 dBFS floor
+            $ceilBottom.StrokeThickness = 1
+            [void]$waveformCanvas.Children.Add($ceilBottom)
+
             # Center dividing baseline
             $centerLine = New-Object System.Windows.Shapes.Line
-            $centerLine.X1 = 0; $centerLine.Y1 = $halfH
-            $centerLine.X2 = $w; $centerLine.Y2 = $halfH
-            $centerLine.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 255, 255, 255))
+            $centerLine.X1 = 0; $centerLine.Y1 = $halfH; $centerLine.X2 = $w; $centerLine.Y2 = $halfH
+            $centerLine.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(70, 255, 255, 255))
             $centerLine.StrokeThickness = 1
             [void]$waveformCanvas.Children.Add($centerLine)
 
+            # -6 dBFS guidelines
+            $g6Offset = ($halfH - 1.0) * 0.90
+            $line6L = New-Object System.Windows.Shapes.Line
+            $line6L.X1 = 0; $line6L.Y1 = $halfH - $g6Offset; $line6L.X2 = $w; $line6L.Y2 = $halfH - $g6Offset
+            $line6L.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(30, 255, 255, 255))
+            $line6L.StrokeThickness = 1
+            [void]$waveformCanvas.Children.Add($line6L)
+
+            $line6R = New-Object System.Windows.Shapes.Line
+            $line6R.X1 = 0; $line6R.Y1 = $halfH + $g6Offset; $line6R.X2 = $w; $line6R.Y2 = $halfH + $g6Offset
+            $line6R.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(30, 255, 255, 255))
+            $line6R.StrokeThickness = 1
+            [void]$waveformCanvas.Children.Add($line6R)
+
             $brushL = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(6, 182, 212))   # Cyan (Left)
             $brushR = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))  # Emerald (Right)
+            $brushClip = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(239, 68, 68)) # Red (Clipping)
 
             for ($i = 0; $i -lt $script:waveformHistoryL.Count; $i++) {
                 $x = $i * $bw
                 $barW = [Math]::Max(1.0, $bw - 1.0)
+                $sliceClipped = $script:waveformClippingHistory[$i]
 
                 # Left Channel: extends upwards from center baseline
                 $barHL = $script:waveformHistoryL[$i] * ($halfH - 1.0)
@@ -362,7 +669,7 @@ $timer.Add_Tick({
                     $rectL = New-Object System.Windows.Shapes.Rectangle
                     $rectL.Width = $barW
                     $rectL.Height = $barHL
-                    $rectL.Fill = $brushL
+                    $rectL.Fill = if ($sliceClipped) { $brushClip } else { $brushL }
                     [System.Windows.Controls.Canvas]::SetLeft($rectL, $x)
                     [System.Windows.Controls.Canvas]::SetTop($rectL, $halfH - $barHL)
                     [void]$waveformCanvas.Children.Add($rectL)
@@ -374,7 +681,7 @@ $timer.Add_Tick({
                     $rectR = New-Object System.Windows.Shapes.Rectangle
                     $rectR.Width = $barW
                     $rectR.Height = $barHR
-                    $rectR.Fill = $brushR
+                    $rectR.Fill = if ($sliceClipped) { $brushClip } else { $brushR }
                     [System.Windows.Controls.Canvas]::SetLeft($rectR, $x)
                     [System.Windows.Controls.Canvas]::SetTop($rectR, $halfH)
                     [void]$waveformCanvas.Children.Add($rectR)

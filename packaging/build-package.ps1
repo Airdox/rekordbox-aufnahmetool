@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $Version = "1.0.0",
@@ -150,10 +150,12 @@ Write-Host "  [OK] C#-Kompilierung erfolgreich." -ForegroundColor Green
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $mainXaml = Join-Path $TargetDir "app\UI\MainWindow.xaml"
 $miniXaml = Join-Path $TargetDir "app\UI\MiniEditorWindow.xaml"
+$metaXaml = Join-Path $TargetDir "app\UI\MetadataDialog.xaml"
 $xml1 = [xml](Get-Content $mainXaml -Raw)
 $xml2 = [xml](Get-Content $miniXaml -Raw)
-if ($xml1.DocumentElement -and $xml2.DocumentElement) {
-    Write-Host "  [OK] XAML-Validierung erfolgreich." -ForegroundColor Green
+$xml3 = [xml](Get-Content $metaXaml -Raw)
+if ($xml1.DocumentElement -and $xml2.DocumentElement -and $xml3.DocumentElement) {
+    Write-Host "  [OK] XAML-Validierung (MainWindow, MiniEditor, MetadataDialog) erfolgreich." -ForegroundColor Green
 } else {
     throw "XAML-Validierung fehlgeschlagen!"
 }

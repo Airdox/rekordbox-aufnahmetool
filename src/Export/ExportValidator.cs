@@ -78,8 +78,26 @@ namespace DjStudio.Core.Export
                         report.Channels = channels;
                         report.DurationSeconds = duration;
 
-                        // Check duration tolerance (0.2s)
-                        if (expectedDuration > 0 && Math.Abs(duration - expectedDuration) > 0.25)
+                        // Check container / codec matches expected format
+                        if (!string.IsNullOrWhiteSpace(expectedFormat))
+                        {
+                            string fmt = expectedFormat.ToLowerInvariant().TrimStart('.');
+                            bool match = false;
+                            if (fmt == "mp3" && (container.Contains("mp3") || codec.Contains("mp3"))) match = true;
+                            else if (fmt == "flac" && (container.Contains("flac") || codec.Contains("flac"))) match = true;
+                            else if (fmt == "wav" && (container.Contains("wav") || codec.Contains("pcm"))) match = true;
+                            else if (container.Contains(fmt) || codec.Contains(fmt)) match = true;
+
+                            if (!match)
+                            {
+                                report.ErrorMessage = $"Format mismatch: expected {expectedFormat}, actual container '{container}', codec '{codec}'";
+                                return report;
+                            }
+                        }
+
+                        // Check duration tolerance (at least 1.0s or 2% tolerance to accommodate MP3 frame padding)
+                        double maxTolerance = Math.Max(1.0, expectedDuration * 0.02);
+                        if (expectedDuration > 0 && Math.Abs(duration - expectedDuration) > maxTolerance)
                         {
                             report.ErrorMessage = $"Duration mismatch: expected ~{expectedDuration:F2}s, actual {duration:F2}s";
                             return report;

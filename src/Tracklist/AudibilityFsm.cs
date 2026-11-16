@@ -67,6 +67,14 @@ namespace DjStudio.Core.Tracklist
             };
         }
 
+        internal void ConfirmActiveSuppressed(double currentTime)
+        {
+            State = DeckPlayState.ActivePlaying;
+            ActiveStartSeconds = CandidateStartSeconds;
+            LastAudibleSeconds = currentTime;
+            CurrentEntry = null;
+        }
+
         internal void TouchAudible(double currentTime)
         {
             LastAudibleSeconds = currentTime;
@@ -110,14 +118,17 @@ namespace DjStudio.Core.Tracklist
         public const double DefaultChannelThreshold = 0.80; // 80%
         public const double DefaultMinAudibleDuration = 10.0; // 10s
         public const double DefaultMergeWindow = 15.0; // 15s
+        public const double DefaultDuplicateCooldown = 300.0; // 5 minutes duplicate suppression
 
         private readonly double channelThreshold;
         private readonly double minAudibleDuration;
         private readonly double mergeWindow;
+        private readonly double duplicateCooldownSeconds;
 
         private readonly DeckTrackTracker deck1 = new DeckTrackTracker(1);
         private readonly DeckTrackTracker deck2 = new DeckTrackTracker(2);
         private readonly List<TrackEntry> confirmedTracks = new List<TrackEntry>();
+        private readonly Dictionary<string, double> confirmedTrackTimes = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private int nextTrackId = 1;
 
         public double Channel1Fader { get; private set; }
@@ -127,6 +138,8 @@ namespace DjStudio.Core.Tracklist
         public IReadOnlyList<TrackEntry> ConfirmedTracks => confirmedTracks.AsReadOnly();
         public DeckTrackTracker Deck1 => deck1;
         public DeckTrackTracker Deck2 => deck2;
+        public double DuplicateCooldownSeconds => duplicateCooldownSeconds;
+        public IReadOnlyDictionary<string, double> ConfirmedTrackAnchors => confirmedTrackTimes;
 
         public event Action<TrackEntry> OnTrackConfirmed;
         public event Action<TrackEntry> OnTrackUpdated;
@@ -135,11 +148,21 @@ namespace DjStudio.Core.Tracklist
         public AudibilityFsm(
             double channelThreshold = DefaultChannelThreshold,
             double minAudibleDuration = DefaultMinAudibleDuration,
-            double mergeWindow = DefaultMergeWindow)
+            double mergeWindow = DefaultMergeWindow,
+            double duplicateCooldown = DefaultDuplicateCooldown)
         {
             this.channelThreshold = channelThreshold;
             this.minAudibleDuration = minAudibleDuration;
             this.mergeWindow = mergeWindow;
+            this.duplicateCooldownSeconds = duplicateCooldown;
+        }
+
+        public static string GetTrackKey(string artist, string title)
+        {
+            string a = (artist ?? "").Trim();
+            string t = (title ?? "").Trim();
+            if (string.IsNullOrEmpty(t)) return string.Empty;
+            return $"{a}|{t}".ToLowerInvariant();
         }
 
         public void BindMidiParser(Midi14BitParser parser, Func<double> currentTimeProvider = null)
@@ -171,6 +194,7 @@ namespace DjStudio.Core.Tracklist
             deck1.Reset();
             deck2.Reset();
             confirmedTracks.Clear();
+            confirmedTrackTimes.Clear();
             nextTrackId = 1;
         }
 
@@ -196,6 +220,21 @@ namespace DjStudio.Core.Tracklist
 
             if (deck.CurrentEntry != null && !string.IsNullOrWhiteSpace(title))
             {
+                string oldKey = GetTrackKey(deck.CurrentEntry.Artist, deck.CurrentEntry.Title);
+                string newKey = GetTrackKey(artist, title);
+                if (!string.IsNullOrEmpty(oldKey) && !string.IsNullOrEmpty(newKey) &&
+                    !string.Equals(oldKey, newKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (confirmedTrackTimes.TryGetValue(oldKey, out double t))
+                    {
+                        confirmedTrackTimes.Remove(oldKey);
+                        if (!confirmedTrackTimes.ContainsKey(newKey))
+                        {
+                            confirmedTrackTimes[newKey] = t;
+                        }
+                    }
+                }
+
                 deck.CurrentEntry.Title = title;
                 if (!string.IsNullOrWhiteSpace(artist)) deck.CurrentEntry.Artist = artist;
                 deck.CurrentEntry.IsConfident = true;
@@ -235,6 +274,45 @@ namespace DjStudio.Core.Tracklist
             }
         }
 
+        private void ConfirmDeckCandidate(DeckTrackTracker deck, double currentTime)
+        {
+            string key = GetTrackKey(deck.CurrentArtist, deck.CurrentTitle);
+            bool isDuplicate = false;
+
+            if (!string.IsNullOrWhiteSpace(deck.CurrentTitle) && !string.IsNullOrWhiteSpace(key))
+            {
+                if (confirmedTrackTimes.TryGetValue(key, out double firstConfirmedTime))
+                {
+                    if (currentTime - firstConfirmedTime < duplicateCooldownSeconds)
+                    {
+                        // Duplicate played within 5-minute cooldown: suppress duplicate entry
+                        isDuplicate = true;
+                    }
+                    else
+                    {
+                        // Cooldown expired: allow re-addition and update anchor to this play
+                        confirmedTrackTimes[key] = currentTime;
+                    }
+                }
+                else
+                {
+                    // First time this track is confirmed
+                    confirmedTrackTimes[key] = currentTime;
+                }
+            }
+
+            if (isDuplicate)
+            {
+                deck.ConfirmActiveSuppressed(currentTime);
+            }
+            else
+            {
+                deck.ConfirmActive(currentTime, nextTrackId++);
+                confirmedTracks.Add(deck.CurrentEntry);
+                OnTrackConfirmed?.Invoke(deck.CurrentEntry);
+            }
+        }
+
         private void ProcessDeck(DeckTrackTracker deck, bool isAudible, double currentTime)
         {
             switch (deck.State)
@@ -251,9 +329,7 @@ namespace DjStudio.Core.Tracklist
                     {
                         if (currentTime - deck.CandidateStartSeconds >= minAudibleDuration)
                         {
-                            deck.ConfirmActive(currentTime, nextTrackId++);
-                            confirmedTracks.Add(deck.CurrentEntry);
-                            OnTrackConfirmed?.Invoke(deck.CurrentEntry);
+                            ConfirmDeckCandidate(deck, currentTime);
                         }
                     }
                     else
@@ -296,15 +372,11 @@ namespace DjStudio.Core.Tracklist
         {
             if (deck1.State == DeckPlayState.Candidate && (currentTime - deck1.CandidateStartSeconds >= minAudibleDuration))
             {
-                deck1.ConfirmActive(currentTime, nextTrackId++);
-                confirmedTracks.Add(deck1.CurrentEntry);
-                OnTrackConfirmed?.Invoke(deck1.CurrentEntry);
+                ConfirmDeckCandidate(deck1, currentTime);
             }
             if (deck2.State == DeckPlayState.Candidate && (currentTime - deck2.CandidateStartSeconds >= minAudibleDuration))
             {
-                deck2.ConfirmActive(currentTime, nextTrackId++);
-                confirmedTracks.Add(deck2.CurrentEntry);
-                OnTrackConfirmed?.Invoke(deck2.CurrentEntry);
+                ConfirmDeckCandidate(deck2, currentTime);
             }
 
             var t1 = deck1.Terminate(currentTime);

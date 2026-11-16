@@ -11,3 +11,6 @@ if ($exitCode -ne 0) {
 
 Write-Host "Running GUI & XAML integration tests..." -ForegroundColor Cyan
 & (Join-Path $scriptDir 'Test-GuiControls.ps1')
+
+Write-Host "Running V3 Metadata, Publishing & Settings integration tests..." -ForegroundColor Cyan
+& (Join-Path $scriptDir 'Test-V3ExportAndSettings.ps1')
