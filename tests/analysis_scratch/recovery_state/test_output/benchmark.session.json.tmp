@@ -1,0 +1,516 @@
+{
+  "SessionId": "BenchSession",
+  "SessionName": "Bench",
+  "State": "Recording",
+  "CreatedAtUtc": null,
+  "LastHeartbeatUtc": "2026-11-16T17:02:15.7013824Z",
+  "TempWavPath": "C:\\dummy\\temp.wav",
+  "FinalAudioPath": null,
+  "CueSheetPath": null,
+  "TracklistTextPath": null,
+  "LastAudioDurationSeconds": 0,
+  "ConfirmedTracks": [
+    {
+      "Id": 1,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 1 Extended Mix",
+      "Artist": "Electronic Artist 1",
+      "StartSeconds": 0,
+      "EndSeconds": 120,
+      "IsConfident": true
+    },
+    {
+      "Id": 2,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 2 Extended Mix",
+      "Artist": "Electronic Artist 2",
+      "StartSeconds": 120,
+      "EndSeconds": 240,
+      "IsConfident": true
+    },
+    {
+      "Id": 3,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 3 Extended Mix",
+      "Artist": "Electronic Artist 3",
+      "StartSeconds": 240,
+      "EndSeconds": 360,
+      "IsConfident": true
+    },
+    {
+      "Id": 4,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 4 Extended Mix",
+      "Artist": "Electronic Artist 4",
+      "StartSeconds": 360,
+      "EndSeconds": 480,
+      "IsConfident": true
+    },
+    {
+      "Id": 5,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 5 Extended Mix",
+      "Artist": "Electronic Artist 5",
+      "StartSeconds": 480,
+      "EndSeconds": 600,
+      "IsConfident": true
+    },
+    {
+      "Id": 6,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 6 Extended Mix",
+      "Artist": "Electronic Artist 6",
+      "StartSeconds": 600,
+      "EndSeconds": 720,
+      "IsConfident": true
+    },
+    {
+      "Id": 7,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 7 Extended Mix",
+      "Artist": "Electronic Artist 7",
+      "StartSeconds": 720,
+      "EndSeconds": 840,
+      "IsConfident": true
+    },
+    {
+      "Id": 8,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 8 Extended Mix",
+      "Artist": "Electronic Artist 8",
+      "StartSeconds": 840,
+      "EndSeconds": 960,
+      "IsConfident": true
+    },
+    {
+      "Id": 9,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 9 Extended Mix",
+      "Artist": "Electronic Artist 9",
+      "StartSeconds": 960,
+      "EndSeconds": 1080,
+      "IsConfident": true
+    },
+    {
+      "Id": 10,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 10 Extended Mix",
+      "Artist": "Electronic Artist 10",
+      "StartSeconds": 1080,
+      "EndSeconds": 1200,
+      "IsConfident": true
+    },
+    {
+      "Id": 11,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 11 Extended Mix",
+      "Artist": "Electronic Artist 11",
+      "StartSeconds": 1200,
+      "EndSeconds": 1320,
+      "IsConfident": true
+    },
+    {
+      "Id": 12,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 12 Extended Mix",
+      "Artist": "Electronic Artist 12",
+      "StartSeconds": 1320,
+      "EndSeconds": 1440,
+      "IsConfident": true
+    },
+    {
+      "Id": 13,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 13 Extended Mix",
+      "Artist": "Electronic Artist 13",
+      "StartSeconds": 1440,
+      "EndSeconds": 1560,
+      "IsConfident": true
+    },
+    {
+      "Id": 14,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 14 Extended Mix",
+      "Artist": "Electronic Artist 14",
+      "StartSeconds": 1560,
+      "EndSeconds": 1680,
+      "IsConfident": true
+    },
+    {
+      "Id": 15,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 15 Extended Mix",
+      "Artist": "Electronic Artist 15",
+      "StartSeconds": 1680,
+      "EndSeconds": 1800,
+      "IsConfident": true
+    },
+    {
+      "Id": 16,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 16 Extended Mix",
+      "Artist": "Electronic Artist 16",
+      "StartSeconds": 1800,
+      "EndSeconds": 1920,
+      "IsConfident": true
+    },
+    {
+      "Id": 17,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 17 Extended Mix",
+      "Artist": "Electronic Artist 17",
+      "StartSeconds": 1920,
+      "EndSeconds": 2040,
+      "IsConfident": true
+    },
+    {
+      "Id": 18,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 18 Extended Mix",
+      "Artist": "Electronic Artist 18",
+      "StartSeconds": 2040,
+      "EndSeconds": 2160,
+      "IsConfident": true
+    },
+    {
+      "Id": 19,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 19 Extended Mix",
+      "Artist": "Electronic Artist 19",
+      "StartSeconds": 2160,
+      "EndSeconds": 2280,
+      "IsConfident": true
+    },
+    {
+      "Id": 20,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 20 Extended Mix",
+      "Artist": "Electronic Artist 20",
+      "StartSeconds": 2280,
+      "EndSeconds": 2400,
+      "IsConfident": true
+    },
+    {
+      "Id": 21,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 21 Extended Mix",
+      "Artist": "Electronic Artist 21",
+      "StartSeconds": 2400,
+      "EndSeconds": 2520,
+      "IsConfident": true
+    },
+    {
+      "Id": 22,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 22 Extended Mix",
+      "Artist": "Electronic Artist 22",
+      "StartSeconds": 2520,
+      "EndSeconds": 2640,
+      "IsConfident": true
+    },
+    {
+      "Id": 23,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 23 Extended Mix",
+      "Artist": "Electronic Artist 23",
+      "StartSeconds": 2640,
+      "EndSeconds": 2760,
+      "IsConfident": true
+    },
+    {
+      "Id": 24,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 24 Extended Mix",
+      "Artist": "Electronic Artist 24",
+      "StartSeconds": 2760,
+      "EndSeconds": 2880,
+      "IsConfident": true
+    },
+    {
+      "Id": 25,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 25 Extended Mix",
+      "Artist": "Electronic Artist 25",
+      "StartSeconds": 2880,
+      "EndSeconds": 3000,
+      "IsConfident": true
+    },
+    {
+      "Id": 26,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 26 Extended Mix",
+      "Artist": "Electronic Artist 26",
+      "StartSeconds": 3000,
+      "EndSeconds": 3120,
+      "IsConfident": true
+    },
+    {
+      "Id": 27,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 27 Extended Mix",
+      "Artist": "Electronic Artist 27",
+      "StartSeconds": 3120,
+      "EndSeconds": 3240,
+      "IsConfident": true
+    },
+    {
+      "Id": 28,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 28 Extended Mix",
+      "Artist": "Electronic Artist 28",
+      "StartSeconds": 3240,
+      "EndSeconds": 3360,
+      "IsConfident": true
+    },
+    {
+      "Id": 29,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 29 Extended Mix",
+      "Artist": "Electronic Artist 29",
+      "StartSeconds": 3360,
+      "EndSeconds": 3480,
+      "IsConfident": true
+    },
+    {
+      "Id": 30,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 30 Extended Mix",
+      "Artist": "Electronic Artist 30",
+      "StartSeconds": 3480,
+      "EndSeconds": 3600,
+      "IsConfident": true
+    },
+    {
+      "Id": 31,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 31 Extended Mix",
+      "Artist": "Electronic Artist 31",
+      "StartSeconds": 3600,
+      "EndSeconds": 3720,
+      "IsConfident": true
+    },
+    {
+      "Id": 32,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 32 Extended Mix",
+      "Artist": "Electronic Artist 32",
+      "StartSeconds": 3720,
+      "EndSeconds": 3840,
+      "IsConfident": true
+    },
+    {
+      "Id": 33,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 33 Extended Mix",
+      "Artist": "Electronic Artist 33",
+      "StartSeconds": 3840,
+      "EndSeconds": 3960,
+      "IsConfident": true
+    },
+    {
+      "Id": 34,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 34 Extended Mix",
+      "Artist": "Electronic Artist 34",
+      "StartSeconds": 3960,
+      "EndSeconds": 4080,
+      "IsConfident": true
+    },
+    {
+      "Id": 35,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 35 Extended Mix",
+      "Artist": "Electronic Artist 35",
+      "StartSeconds": 4080,
+      "EndSeconds": 4200,
+      "IsConfident": true
+    },
+    {
+      "Id": 36,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 36 Extended Mix",
+      "Artist": "Electronic Artist 36",
+      "StartSeconds": 4200,
+      "EndSeconds": 4320,
+      "IsConfident": true
+    },
+    {
+      "Id": 37,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 37 Extended Mix",
+      "Artist": "Electronic Artist 37",
+      "StartSeconds": 4320,
+      "EndSeconds": 4440,
+      "IsConfident": true
+    },
+    {
+      "Id": 38,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 38 Extended Mix",
+      "Artist": "Electronic Artist 38",
+      "StartSeconds": 4440,
+      "EndSeconds": 4560,
+      "IsConfident": true
+    },
+    {
+      "Id": 39,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 39 Extended Mix",
+      "Artist": "Electronic Artist 39",
+      "StartSeconds": 4560,
+      "EndSeconds": 4680,
+      "IsConfident": true
+    },
+    {
+      "Id": 40,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 40 Extended Mix",
+      "Artist": "Electronic Artist 40",
+      "StartSeconds": 4680,
+      "EndSeconds": 4800,
+      "IsConfident": true
+    },
+    {
+      "Id": 41,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 41 Extended Mix",
+      "Artist": "Electronic Artist 41",
+      "StartSeconds": 4800,
+      "EndSeconds": 4920,
+      "IsConfident": true
+    },
+    {
+      "Id": 42,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 42 Extended Mix",
+      "Artist": "Electronic Artist 42",
+      "StartSeconds": 4920,
+      "EndSeconds": 5040,
+      "IsConfident": true
+    },
+    {
+      "Id": 43,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 43 Extended Mix",
+      "Artist": "Electronic Artist 43",
+      "StartSeconds": 5040,
+      "EndSeconds": 5160,
+      "IsConfident": true
+    },
+    {
+      "Id": 44,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 44 Extended Mix",
+      "Artist": "Electronic Artist 44",
+      "StartSeconds": 5160,
+      "EndSeconds": 5280,
+      "IsConfident": true
+    },
+    {
+      "Id": 45,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 45 Extended Mix",
+      "Artist": "Electronic Artist 45",
+      "StartSeconds": 5280,
+      "EndSeconds": 5400,
+      "IsConfident": true
+    },
+    {
+      "Id": 46,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 46 Extended Mix",
+      "Artist": "Electronic Artist 46",
+      "StartSeconds": 5400,
+      "EndSeconds": 5520,
+      "IsConfident": true
+    },
+    {
+      "Id": 47,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 47 Extended Mix",
+      "Artist": "Electronic Artist 47",
+      "StartSeconds": 5520,
+      "EndSeconds": 5640,
+      "IsConfident": true
+    },
+    {
+      "Id": 48,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 48 Extended Mix",
+      "Artist": "Electronic Artist 48",
+      "StartSeconds": 5640,
+      "EndSeconds": 5760,
+      "IsConfident": true
+    },
+    {
+      "Id": 49,
+      "DeckNumber": 2,
+      "Title": "Bench Track Number 49 Extended Mix",
+      "Artist": "Electronic Artist 49",
+      "StartSeconds": 5760,
+      "EndSeconds": 5880,
+      "IsConfident": true
+    },
+    {
+      "Id": 50,
+      "DeckNumber": 1,
+      "Title": "Bench Track Number 50 Extended Mix",
+      "Artist": "Electronic Artist 50",
+      "StartSeconds": 5880,
+      "EndSeconds": 6000,
+      "IsConfident": true
+    }
+  ],
+  "ConfirmedTrackAnchors": {
+    "electronic artist 1|bench track number 1 extended mix": 0,
+    "electronic artist 2|bench track number 2 extended mix": 120,
+    "electronic artist 3|bench track number 3 extended mix": 240,
+    "electronic artist 4|bench track number 4 extended mix": 360,
+    "electronic artist 5|bench track number 5 extended mix": 480,
+    "electronic artist 6|bench track number 6 extended mix": 600,
+    "electronic artist 7|bench track number 7 extended mix": 720,
+    "electronic artist 8|bench track number 8 extended mix": 840,
+    "electronic artist 9|bench track number 9 extended mix": 960,
+    "electronic artist 10|bench track number 10 extended mix": 1080,
+    "electronic artist 11|bench track number 11 extended mix": 1200,
+    "electronic artist 12|bench track number 12 extended mix": 1320,
+    "electronic artist 13|bench track number 13 extended mix": 1440,
+    "electronic artist 14|bench track number 14 extended mix": 1560,
+    "electronic artist 15|bench track number 15 extended mix": 1680,
+    "electronic artist 16|bench track number 16 extended mix": 1800,
+    "electronic artist 17|bench track number 17 extended mix": 1920,
+    "electronic artist 18|bench track number 18 extended mix": 2040,
+    "electronic artist 19|bench track number 19 extended mix": 2160,
+    "electronic artist 20|bench track number 20 extended mix": 2280,
+    "electronic artist 21|bench track number 21 extended mix": 2400,
+    "electronic artist 22|bench track number 22 extended mix": 2520,
+    "electronic artist 23|bench track number 23 extended mix": 2640,
+    "electronic artist 24|bench track number 24 extended mix": 2760,
+    "electronic artist 25|bench track number 25 extended mix": 2880,
+    "electronic artist 26|bench track number 26 extended mix": 3000,
+    "electronic artist 27|bench track number 27 extended mix": 3120,
+    "electronic artist 28|bench track number 28 extended mix": 3240,
+    "electronic artist 29|bench track number 29 extended mix": 3360,
+    "electronic artist 30|bench track number 30 extended mix": 3480,
+    "electronic artist 31|bench track number 31 extended mix": 3600,
+    "electronic artist 32|bench track number 32 extended mix": 3720,
+    "electronic artist 33|bench track number 33 extended mix": 3840,
+    "electronic artist 34|bench track number 34 extended mix": 3960,
+    "electronic artist 35|bench track number 35 extended mix": 4080,
+    "electronic artist 36|bench track number 36 extended mix": 4200,
+    "electronic artist 37|bench track number 37 extended mix": 4320,
+    "electronic artist 38|bench track number 38 extended mix": 4440,
+    "electronic artist 39|bench track number 39 extended mix": 4560,
+    "electronic artist 40|bench track number 40 extended mix": 4680,
+    "electronic artist 41|bench track number 41 extended mix": 4800,
+    "electronic artist 42|bench track number 42 extended mix": 4920,
+    "electronic artist 43|bench track number 43 extended mix": 5040,
+    "electronic artist 44|bench track number 44 extended mix": 5160,
+    "electronic artist 45|bench track number 45 extended mix": 5280,
+    "electronic artist 46|bench track number 46 extended mix": 5400,
+    "electronic artist 47|bench track number 47 extended mix": 5520,
+    "electronic artist 48|bench track number 48 extended mix": 5640,
+    "electronic artist 49|bench track number 49 extended mix": 5760,
+    "electronic artist 50|bench track number 50 extended mix": 5880
+  }
+}

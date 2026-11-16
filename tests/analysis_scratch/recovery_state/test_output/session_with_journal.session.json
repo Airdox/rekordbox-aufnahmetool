@@ -1,0 +1,46 @@
+{
+  "SessionId": "20261116T180000Z_ClubMix",
+  "SessionName": "ClubMix Live",
+  "State": "Recording",
+  "CreatedAtUtc": "2026-11-16T17:02:03.7173064Z",
+  "LastHeartbeatUtc": "2026-11-16T17:02:03.7323820Z",
+  "TempWavPath": "E:\\rekordbox aufnahmetool\\tests\\analysis_scratch\\recovery_state\\test_output\\session_with_journal_temp.wav",
+  "FinalAudioPath": null,
+  "CueSheetPath": null,
+  "TracklistTextPath": null,
+  "LastAudioDurationSeconds": 0,
+  "ConfirmedTracks": [
+    {
+      "Id": 1,
+      "DeckNumber": 1,
+      "Title": "Around The World",
+      "Artist": "Daft Punk",
+      "StartSeconds": 0,
+      "EndSeconds": 180,
+      "IsConfident": true
+    },
+    {
+      "Id": 2,
+      "DeckNumber": 2,
+      "Title": "One More Time",
+      "Artist": "Daft Punk",
+      "StartSeconds": 170,
+      "EndSeconds": 340,
+      "IsConfident": true
+    },
+    {
+      "Id": 3,
+      "DeckNumber": 1,
+      "Title": "Music Sounds Better With You",
+      "Artist": "Stardust",
+      "StartSeconds": 320,
+      "EndSeconds": 480,
+      "IsConfident": true
+    }
+  ],
+  "ConfirmedTrackAnchors": {
+    "daft punk|around the world": 0,
+    "daft punk|one more time": 170,
+    "stardust|music sounds better with you": 320
+  }
+}
