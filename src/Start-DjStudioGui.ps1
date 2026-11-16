@@ -7,6 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $srcDir = $PSScriptRoot
+$isOutputDirExplicit = $PSBoundParameters.ContainsKey('OutputDirectory')
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -77,7 +78,7 @@ function Load-AppSettings {
     if (Test-Path $settingsPath) {
         try {
             $json = Get-Content $settingsPath -Raw | ConvertFrom-Json
-            if ($json.OutputDirectory -and -not $PSBoundParameters.ContainsKey('OutputDirectory')) {
+            if ($json.OutputDirectory -and -not $isOutputDirExplicit) {
                 $savedPath = $json.OutputDirectory
                 $driveRoot = [System.IO.Path]::GetPathRoot($savedPath)
                 if ([System.IO.Directory]::Exists($driveRoot)) {
