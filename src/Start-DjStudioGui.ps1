@@ -1,4 +1,4 @@
-﻿#requires -Version 7.0
+#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = './artifacts/recordings',
@@ -70,6 +70,8 @@ foreach ($ep in $endpoints) {
     $flowLabel = if ($ep.Flow -eq 'Render') { 'Loopback' } else { 'Eingang' }
     $item.Content = "$($ep.Name) ($flowLabel)"
     $item.Tag = $ep
+    $item.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#27272A")
+    $item.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#F4F4F5")
     [void]$endpointCombo.Items.Add($item)
     if ($ep.Flow -eq 'Render' -and $ep.Name -match 'Synaptics') {
         $selectedIdx = $idx
