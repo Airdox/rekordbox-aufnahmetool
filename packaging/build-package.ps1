@@ -143,7 +143,7 @@ $packagedCsFiles = Get-ChildItem -Path (Join-Path $TargetDir "app") -Filter "*.c
 Write-Host "  -> Kompiliere $($packagedCsFiles.Count) C#-Quelldateien im Paket..." -ForegroundColor Gray
 
 # Compile check
-Add-Type -Path $packagedCsFiles -ErrorAction Stop
+& (Join-Path $TargetDir "app\Import-DjStudioCore.ps1")
 Write-Host "  [OK] C#-Kompilierung erfolgreich." -ForegroundColor Green
 
 # XAML check
