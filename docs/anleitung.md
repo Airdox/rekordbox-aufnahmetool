@@ -67,12 +67,14 @@ Starten Sie die Anwendung wahlweise über:
 - **Kopfzeile:** Auswahl von Audioquelle, Windows-Stummschaltung, Format und Schnellzugriff auf Speicherort und Mini-Editor.
 - **Aufnahmedauer & Transportleiste:** Großanzeige der Aufnahmezeit (HH:MM:SS), freier Festplattenspeicher sowie Start-, Pause- und Stop-Buttons.
 - **Echtzeit-Wellenform & Spitzenpegel (Dominante Großanzeige):**
-  - **Zweikanal-Wellenformstreifen:** 100 Pixel hohe visuelle Echtzeit-Darstellung mit 6 Sekunden Verlauf. Kanal Links in Cyan, Kanal Rechts in Smaragdgrün.
-  - **Deckenreferenz & Hilfslinien:** Subtile 0 dBFS Decken- und Bodenlinien sowie -6 dBFS / -12 dBFS Leitlinien zur präzisen visuellen Pegelkontrolle.
-  - **True Peak Anzeige:** Exakter digitaler Spitzenwert in dBFS (`L: -X.X dBFS | R: -X.X dBFS`).
-  - **Clipping-Warnindikator:** Leuchtet bei Übersteuerung (≥ 0.0 dBFS) sofort rot auf (`⚠ CLIPPING`) und bleibt für 2 Sekunden sichtbar zwischengespeichert.
+  - **Zweikanal-Wellenformstreifen (180 Pixel Höhe):** Hochauflösende visuelle Echtzeit-Darstellung mit adaptiver 22 Pixel Zeitleiste (Time-Ruler). Kanal Links in Cyan, Kanal Rechts in Smaragdgrün.
+  - **Interaktive Zoom-Modi:** Schnelle Umschaltung zwischen **15 s**, **30 s**, **60 s**, **3 min** und **Alles** (Vollständiger Set-Verlauf mit verlustfreier Min/Max-Hüllkurven-Aggregation, die selbst einzelne Transienten und Übersteuerungs-Spitzen sichtbar hält).
+  - **Deckenreferenz & Hilfslinien:** Subtile 0 dBFS Decken- und Bodenlinien sowie -3 dBFS / -6 dBFS Leitlinien und Nulldurchgangs-Mitte zur präzisen visuellen Pegelkontrolle.
+  - **Echtes ITU-R BS.1770-4 True Peak Metering:** 4-fach überabgetasteter Polyphasen-FIR-Filter zur Erkennung verdeckter Inter-Sample Peaks (ISP), angezeigt in dBFS-TP (`L: -X.X dBFS-TP | R: -X.X dBFS-TP`) neben den Sample-Spitzenwerten.
+  - **Clipping-Warnindikator:** Leuchtet bei digitalem Clipping oder Inter-Sample-Peaks (≥ 0.0 dBFS) sofort rot auf (`⚠ CLIPPING`) mit 2 Sekunden Haltezeit (Latch).
 - **Controller- & Hörbarkeits-Monitor:** Präzise Anzeige von Kanal-Fader 1, Crossfader und Kanal-Fader 2 in Prozent sowie der aktuelle Hörbarkeitsstatus (Deck 1 / Deck 2 / Übergang).
 - **Automatische Trackliste:** Live-Tabelle aller bestätigten Songs mit Startzeit, Deck-Nummer, Titel, Interpret und Status.
+- **Nachträglicher Export-Button:** Nach Beenden der Aufnahme steht in der Kopfleiste jederzeit die Schaltfläche **💾 Aufnahme exportieren...** bereit, um den Exportdialog erneut zu öffnen.
 
 ### Aufnahme-Workflow:
 
@@ -100,8 +102,9 @@ Starten Sie die Anwendung wahlweise über:
      - Erzeugt standardkonforme **CUE-Sheet-** (`.cue`) und **Tracklisten-Textdateien** (`_tracklist.txt`) im selben Ordner.
      - **One Final Audio File Rule (Prio 1):** Nach erfolgreichem Export verbleibt ausschließlich die fertige Audiodatei (z. B. `.mp3`) sowie die CUE/TXT-Dateien im Zielordner. Die temporäre Arbeitsdatei (`_temp.wav`) und alle Staging-Dateien werden automatisch und rückstandslos bereinigt!
      - *Fehlerschutz:* Sollte ein Export fehlschlagen, bleibt die temporäre WAV-Datei unberührt erhalten, damit kein Set verloren gehen kann.
-   - **Nur WAV behalten:**
+   - **Nur WAV behalten & Nachträglicher Export:**
      - Bricht den Export ab und behält die unkomprimierte Original-WAV-Aufnahme ohne Neukodierung.
+     - **Nachträglicher Export:** Der Export kann jederzeit über die Schaltfläche **💾 Aufnahme exportieren...** in der Titelleiste der Hauptanwendung erneut aufgerufen werden.
 
 ---
 
@@ -135,6 +138,7 @@ Das DJ Recording Studio verfügt über eine hochpräzise **80/50/10-Hörbarkeits
          PERFORMER "deadmau5"
          INDEX 01 04:12:35
      ```
+   - **Kumulative CUE-Zeitstempel bei langen Sets:** Bei Sets über 60 Minuten werden CUE-Minuten normkonform kumulativ fortgeführt (z. B. `INDEX 01 75:30:37` statt eines Überlaufs auf `15:30:37`), sodass auch mehrstündige Sets fehlerfrei von Medienplayern und Schnittsoftware gelesen werden.
    - Kompatibel mit **Mixcloud**, **SoundCloud**, **YouTube Kapitelmarken**, **rekordbox** und **CUETools**.
 
 ---
@@ -178,3 +182,7 @@ Klicken Sie auf **Mini-Editor öffnen**, um:
 ### CUE-Sheet enthält "Deck 1 Track" statt der echten Songnamen
 - **Ursache:** Die Windows UI-Automation (UIA) konnte die Trackbeschriftungen aus rekordbox nicht abfragen (z.B. weil rekordbox minimiert war).
 - **Lösung:** Öffnen Sie den **Mini-Editor** nach der Aufnahme, um die Songtitel bequem einzutragen, oder halten Sie das rekordbox-Fenster während des Sets sichtbar.
+
+### Mein zuvor genutzter Zielordner / USB-Stick ist nicht verbunden
+- **Verhalten:** Das DJ Recording Studio speichert Ihren zuletzt gewählten Zielordner persistent in `%APPDATA%\DJRecordingStudio\settings.json`.
+- **Lösung:** Ist das Laufwerk beim Programmstart nicht erreichbar (z. B. USB-Stick abgesteckt), fragt das Tool interaktiv, ob ein alternativer Ordner gewählt werden soll. Ohne Bestätigung greift es transparent auf das sichere Standardverzeichnis `artifacts/recordings` zurück, ohne abzustürzen.
