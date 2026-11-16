@@ -417,7 +417,7 @@ Write-Host "  Szenario A (Schreiben nur bei Trackwechsel, z.B. alle 2 Min): $([M
 # Szenario B: Journal-Schreiben periodisch (alle 5 Sekunden mit WAV-Checkpoint):
 $periodicRatePerSec = ($journalSize / 5)
 Write-Host "  Szenario B (Schreiben periodisch alle 5s synchron mit WAV-Checkpoint): $([Math]::Round($periodicRatePerSec / 1024, 2)) KB/s -> $([Math]::Round(($periodicRatePerSec / $audioRateBytesPerSec) * 100, 3))% Overhead"
-Write-Host "  Fazit I/O-Overhead: Selbst bei 5-Sekunden-Intervall liegt der I/O-Overhead unter 0.5% der Audio-Schreiblast!" -ForegroundColor Green
+Write-Host "  Fazit I/O-Overhead: Bei Trackwechsel liegt der Overhead bei unter 0.05%, und selbst bei 5-Sekunden-Intervallen bei nur ~1% der Audio-Schreiblast. Aus I/O-Sicht völlig unbedenklich!" -ForegroundColor Green
 
 Write-Host "`n======================================================================" -ForegroundColor Cyan
 Write-Host " ALLE TESTS ERFOLGREICH ABGESCHLOSSEN                                 " -ForegroundColor Cyan
