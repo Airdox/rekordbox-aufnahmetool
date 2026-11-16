@@ -43,7 +43,8 @@ namespace DjStudio.Core.Audio
         private AutoResetEvent stopEvent;
 
         public AudioRingBuffer RingBuffer => ringBuffer;
-        public AudioStreamInfo StreamInfo { get; private set; }
+        private volatile AudioStreamInfo streamInfo;
+        public AudioStreamInfo StreamInfo => streamInfo;
         public bool IsRunning => isRunning;
 
         private float currentPeakL = 0f;
@@ -109,6 +110,78 @@ namespace DjStudio.Core.Audio
             }
         }
 
+        public static IDisposable MuteLoopbackOutput(AudioDeviceInfo endpoint)
+        {
+            if (endpoint == null || endpoint.Flow != "Render")
+                throw new ArgumentException("Wähle einen Wiedergabe-Endpunkt für die Stummschaltung.", nameof(endpoint));
+
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            IMMDevice device = null;
+            IAudioEndpointVolume volume = null;
+            try
+            {
+                Marshal.ThrowExceptionForHR(enumerator.GetDevice(endpoint.Id, out device));
+                var iid = typeof(IAudioEndpointVolume).GUID;
+                Marshal.ThrowExceptionForHR(device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object instance));
+                volume = (IAudioEndpointVolume)instance;
+                Marshal.ThrowExceptionForHR(volume.GetMute(out bool muted));
+                if (!muted) Marshal.ThrowExceptionForHR(volume.SetMute(true, IntPtr.Zero));
+                var lease = new MutedOutput(volume, restore: !muted);
+                volume = null;
+                return lease;
+            }
+            finally
+            {
+                if (volume != null) Marshal.ReleaseComObject(volume);
+                if (device != null) Marshal.ReleaseComObject(device);
+                Marshal.ReleaseComObject(enumerator);
+            }
+        }
+
+        private sealed class MutedOutput : IDisposable
+        {
+            private IAudioEndpointVolume volume;
+            private readonly bool restore;
+
+            public MutedOutput(IAudioEndpointVolume volume, bool restore)
+            {
+                this.volume = volume;
+                this.restore = restore;
+            }
+
+            public void Dispose()
+            {
+                if (volume == null) return;
+                try
+                {
+                    if (restore) Marshal.ThrowExceptionForHR(volume.SetMute(false, IntPtr.Zero));
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(volume);
+                    volume = null;
+                }
+            }
+        }
+
+        [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioEndpointVolume
+        {
+            void RegisterControlChangeNotify(IntPtr callback);
+            void UnregisterControlChangeNotify(IntPtr callback);
+            void GetChannelCount(out uint channelCount);
+            void SetMasterVolumeLevel(float level, IntPtr context);
+            void SetMasterVolumeLevelScalar(float level, IntPtr context);
+            void GetMasterVolumeLevel(out float level);
+            void GetMasterVolumeLevelScalar(out float level);
+            void SetChannelVolumeLevel(uint channel, float level, IntPtr context);
+            void SetChannelVolumeLevelScalar(uint channel, float level, IntPtr context);
+            void GetChannelVolumeLevel(uint channel, out float level);
+            void GetChannelVolumeLevelScalar(uint channel, out float level);
+            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool muted, IntPtr context);
+            [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool muted);
+        }
+
         private static List<AudioDeviceInfo> EnumerateFlow(IMMDeviceEnumerator enumerator, int flow)
         {
             var results = new List<AudioDeviceInfo>();
@@ -167,6 +240,9 @@ namespace DjStudio.Core.Audio
         {
             if (isRunning) throw new InvalidOperationException("Capture engine is already running.");
 
+            Stop();
+            streamInfo = null;
+            LastError = null;
             stopEvent = new AutoResetEvent(false);
             isRunning = true;
             TotalFrames = 0;
@@ -185,13 +261,13 @@ namespace DjStudio.Core.Audio
 
         public void Stop()
         {
-            if (!isRunning) return;
+            if (workerThread == null) return;
 
             isRunning = false;
             stopEvent?.Set();
             if (workerThread != null && workerThread.IsAlive)
             {
-                workerThread.Join(2000);
+                workerThread.Join();
             }
             stopEvent?.Dispose();
             stopEvent = null;
@@ -226,7 +302,7 @@ namespace DjStudio.Core.Audio
                 client = (IAudioClient)clientObj;
 
                 Marshal.ThrowExceptionForHR(client.GetMixFormat(out formatPtr));
-                StreamInfo = ReadStreamInfo(formatPtr);
+                var negotiatedFormat = ReadStreamInfo(formatPtr);
 
                 packetReadyEvent = new AutoResetEvent(false);
                 uint flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | (isCaptureFlow ? 0 : AUDCLNT_STREAMFLAGS_LOOPBACK);
@@ -240,6 +316,7 @@ namespace DjStudio.Core.Audio
                 capture = (IAudioCaptureClient)captureObj;
 
                 Marshal.ThrowExceptionForHR(client.Start());
+                streamInfo = negotiatedFormat;
                 OnStarted?.Invoke();
 
                 var waitHandles = new WaitHandle[] { packetReadyEvent, stopEvent };
@@ -396,8 +473,7 @@ namespace DjStudio.Core.Audio
                 }
             }
 
-            Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(flow, 0, out IMMDevice fallback));
-            return fallback;
+            throw new ArgumentException($"Der gewählte Audio-Endpunkt ist nicht verfügbar: {nameOrId}");
         }
 
         private static AudioStreamInfo ReadStreamInfo(IntPtr pFormat)

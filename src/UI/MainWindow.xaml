@@ -71,7 +71,12 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Audioquelle:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#A1A1AA" FontSize="12"/>
-                    <ComboBox Name="EndpointComboBox" Width="280" Height="30" VerticalContentAlignment="Center" Background="#27272A" Foreground="#FFFFFF"/>
+                    <StackPanel>
+                        <ComboBox Name="EndpointComboBox" Width="280" Height="30" VerticalContentAlignment="Center" Background="#27272A" Foreground="#FFFFFF"/>
+                        <CheckBox Name="MuteOutputCheckBox" Content="Windows-Ausgabe stummschalten"
+                                  Foreground="#E4E4E7" FontSize="11" Margin="0,4,0,0"
+                                  ToolTip="Schaltet den gewählten Loopback-Ausgang stumm. PC MASTER OUT in rekordbox bleibt aktiv."/>
+                    </StackPanel>
 
                     <TextBlock Text="Format:" VerticalAlignment="Center" Margin="16,0,8,0" Foreground="#A1A1AA" FontSize="12"/>
                     <ComboBox Name="FormatComboBox" Width="90" Height="30" VerticalContentAlignment="Center" SelectedIndex="0">

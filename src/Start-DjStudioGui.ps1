@@ -1,6 +1,9 @@
 ﻿#requires -Version 7.0
 [CmdletBinding()]
-param()
+param(
+    [string] $OutputDirectory = './artifacts/recordings',
+    [switch] $InitializeOnly
+)
 
 $ErrorActionPreference = 'Stop'
 $srcDir = $PSScriptRoot
@@ -10,11 +13,7 @@ Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 
-# Compile C# Core Engine
-$csFiles = Get-ChildItem -Path $srcDir -Filter *.cs -Recurse |
-Where-Object { $_.DirectoryName -notmatch 'Launcher' } |
-Select-Object -ExpandProperty FullName
-Add-Type -Path $csFiles
+& (Join-Path $srcDir 'Import-DjStudioCore.ps1')
 
 # Load MainWindow XAML
 $xamlPath = Join-Path $srcDir 'UI\MainWindow.xaml'
@@ -24,9 +23,12 @@ $windowStream.Dispose()
 
 # Create RecordingSession
 $session = New-Object DjStudio.Core.Session.RecordingSession
+$metadata = [DjStudio.Core.Tracklist.RekordboxMetadataPoller]::new()
+$session.UpdateRekordboxDecks($null)
 
 # Find XAML Controls
 $endpointCombo = $window.FindName("EndpointComboBox")
+$muteOutputBox = $window.FindName("MuteOutputCheckBox")
 $formatCombo = $window.FindName("FormatComboBox")
 $recordButton = $window.FindName("RecordButton")
 $pauseButton = $window.FindName("PauseButton")
@@ -53,7 +55,7 @@ $statusMsgText = $window.FindName("StatusMessageText")
 $dropoutText = $window.FindName("DropoutText")
 $waveformCanvas = $window.FindName("WaveformCanvas")
 
-$script:chosenOutputDir = [System.IO.Path]::GetFullPath("./artifacts/recordings")
+$script:chosenOutputDir = [System.IO.Path]::GetFullPath($OutputDirectory, $PWD.ProviderPath)
 if (-not (Test-Path $script:chosenOutputDir)) {
     New-Item -ItemType Directory -Path $script:chosenOutputDir -Force | Out-Null
 }
@@ -64,12 +66,12 @@ $endpointCombo.Items.Clear()
 $selectedIdx = 0
 $idx = 0
 foreach ($ep in $endpoints) {
-    if ($ep.Flow -ne 'Render') { continue }
     $item = New-Object System.Windows.Controls.ComboBoxItem
-    $item.Content = "$($ep.Name) $(if ($ep.IsDefault) { '(Standard)' })".Trim()
-    $item.Tag = $ep.Id
+    $flowLabel = if ($ep.Flow -eq 'Render') { 'Loopback' } else { 'Eingang' }
+    $item.Content = "$($ep.Name) ($flowLabel)"
+    $item.Tag = $ep
     [void]$endpointCombo.Items.Add($item)
-    if ($ep.Name -match 'Synaptics') {
+    if ($ep.Flow -eq 'Render' -and $ep.Name -match 'Synaptics') {
         $selectedIdx = $idx
     }
     $idx++
@@ -84,17 +86,40 @@ function Start-LiveMonitoring {
         $selectedItem = $endpointCombo.SelectedItem
         if ($selectedItem) {
             $ep = $selectedItem.Tag
-            [void]$session.StartMonitoring($ep)
+            [void]$session.StartMonitoring($ep.Id, ($ep.Flow -eq 'Capture'))
         }
     }
 }
 
+function Update-MuteOutput {
+    if ($null -ne $script:mutedOutput) {
+        try { $script:mutedOutput.Dispose() }
+        catch { $statusMsgText.Text = "Windows-Stummschaltung prüfen: $($_.Exception.GetBaseException().Message)" }
+        finally { $script:mutedOutput = $null }
+    }
+    $ep = $endpointCombo.SelectedItem.Tag
+    $muteOutputBox.IsEnabled = $ep.Flow -eq 'Render' -and $ep.Name -notmatch 'FLX4'
+    if ($muteOutputBox.IsEnabled -and $muteOutputBox.IsChecked) {
+        try { $script:mutedOutput = [DjStudio.Core.Audio.WasapiCaptureEngine]::MuteLoopbackOutput($ep) }
+        catch {
+            $muteOutputBox.IsChecked = $false
+            $statusMsgText.Text = "Stummschalten fehlgeschlagen: $($_.Exception.GetBaseException().Message)"
+        }
+    }
+}
+
+$script:mutedOutput = $null
+$muteOutputBox.Add_Checked({ Update-MuteOutput })
+$muteOutputBox.Add_Unchecked({ Update-MuteOutput })
 $endpointCombo.Add_SelectionChanged({
         if (-not $session.IsRecording) {
+            $muteOutputBox.IsChecked = $false
+            Update-MuteOutput
             $session.StopMonitoring()
             Start-LiveMonitoring
         }
     })
+Update-MuteOutput
 Start-LiveMonitoring
 
 # Tracklist Observable Collection
@@ -118,46 +143,55 @@ $openFolderBtn.Add_Click({
         }
     })
 
-# Track Confirmation Event Handler
-$session.Tracklist.add_OnTrackConfirmed({
-        param($entry)
-        $window.Dispatcher.Invoke([Action] {
-                $obj = [PSCustomObject]@{
-                    Id           = $entry.Id
-                    TimeString   = [TimeSpan]::FromSeconds($entry.StartSeconds).ToString('mm\:ss')
-                    DeckString   = "Deck $($entry.DeckNumber)"
-                    Title        = $entry.Title
-                    Artist       = $entry.Artist
-                    StatusString = if ($entry.IsConfident) { "Hörbar (80%)" } else { "Prüfen" }
-                }
-                $trackItems.Add($obj)
-                $trackCountText.Text = "($($trackItems.Count) Tracks erkannt)"
-            })
-    })
+function Update-TracklistDisplay {
+    $entries = $session.GetConfirmedTracks()
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        $entry = $entries[$i]
+        $status = if ($entry.IsConfident) { 'Hörbar (80%)' } else { 'Prüfen' }
+        if ($i -lt $trackItems.Count) {
+            $row = $trackItems[$i]
+            if ($row.Title -ceq $entry.Title -and $row.Artist -ceq $entry.Artist -and $row.StatusString -eq $status) {
+                continue
+            }
+        }
+        $row = [PSCustomObject]@{
+            Id           = $entry.Id
+            TimeString   = [TimeSpan]::FromSeconds($entry.StartSeconds).ToString('hh\:mm\:ss')
+            DeckString   = "Deck $($entry.DeckNumber)"
+            Title        = $entry.Title
+            Artist       = $entry.Artist
+            StatusString = $status
+        }
+        if ($i -lt $trackItems.Count) { $trackItems[$i] = $row } else { $trackItems.Add($row) }
+    }
+    $trackCountText.Text = "($($entries.Count) Tracks erkannt)"
+}
 
-# Session Completed Event Handler
-$session.add_SessionCompleted({
-        param($src, $e)
-        $window.Dispatcher.Invoke([Action] {
-                $recordButton.IsEnabled = $true
-                $pauseButton.IsEnabled = $false
-                $stopButton.IsEnabled = $false
-                $endpointCombo.IsEnabled = $true
-                $formatCombo.IsEnabled = $true
+$script:stopTask = $null
+function Show-RecordingResult {
+    param($result)
 
-                if ($e.Succeeded) {
-                    $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($e.FinalAudioPath))"
-                    $audibilityText.Text = "FERTIG"
-                    $audibilityText.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))
-                    [System.Windows.MessageBox]::Show("Aufnahme erfolgreich abgeschlossen und validiert!`n`nDatei: $($e.FinalAudioPath)`nDauer: $([TimeSpan]::FromSeconds($e.DurationSeconds).ToString('hh\:mm\:ss'))`nErkannte Tracks: $($e.TrackCount)", "Aufnahme beendet", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
-                }
-                else {
-                    $statusMsgText.Text = "❌ Fehler: $($e.ErrorMessage)"
-                    [System.Windows.MessageBox]::Show("Fehler beim Export: $($e.ErrorMessage)", "Exportfehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
-                }
-                Start-LiveMonitoring
-            })
-    })
+    Update-TracklistDisplay
+    $recordButton.IsEnabled = $true
+    $endpointCombo.IsEnabled = $true
+    $formatCombo.IsEnabled = $true
+    $selected = $endpointCombo.SelectedItem.Tag
+    $muteOutputBox.IsEnabled = $selected.Flow -eq 'Render' -and $selected.Name -notmatch 'FLX4'
+    $pauseButton.Content = '❚❚ PAUSE'
+    Start-LiveMonitoring
+
+    if ($result.Succeeded) {
+        $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($result.FinalAudioPath))"
+        $audibilityText.Text = 'FERTIG'
+        $audibilityText.Foreground = [System.Windows.Media.Brushes]::MediumSeaGreen
+        $timeText.Text = [TimeSpan]::FromSeconds($result.DurationSeconds).ToString('hh\:mm\:ss')
+    }
+    else {
+        $statusMsgText.Text = "❌ Fehler: $($result.ErrorMessage)"
+        $audibilityText.Text = 'FEHLER'
+        [void][System.Windows.MessageBox]::Show($window, $result.ErrorMessage, 'Aufnahmefehler', 'OK', 'Error')
+    }
+}
 
 # Record Button Click
 $recordButton.Add_Click({
@@ -185,19 +219,23 @@ $recordButton.Add_Click({
             PreserveSourceWav = $true
         }
 
-        $started = $session.Start($selectedEndpoint, $script:chosenOutputDir, $options.OutputBaseName, $options)
+        $started = $session.Start($selectedEndpoint.Id, $script:chosenOutputDir, $options.OutputBaseName,
+            $options, ($selectedEndpoint.Flow -eq 'Capture'))
         if (-not $started) {
-            [System.Windows.MessageBox]::Show("Aufnahmestart fehlgeschlagen: $($session.LastError)", "Aufnahmefehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            $statusMsgText.Text = "Aufnahmestart fehlgeschlagen: $($session.LastError)"
             return
         }
 
+        $trackItems.Clear()
+        Update-TracklistDisplay
         $recordButton.IsEnabled = $false
         $pauseButton.IsEnabled = $true
         $stopButton.IsEnabled = $true
         $endpointCombo.IsEnabled = $false
         $formatCombo.IsEnabled = $false
+        $muteOutputBox.IsEnabled = $false
 
-        $statusMsgText.Text = "● Aufnahme läuft · Synaptics Loopback & FLX4 aktiv"
+        $statusMsgText.Text = "● Aufnahme läuft · $($endpointCombo.SelectedItem.Content)"
         $audibilityText.Text = "AUFNAHME"
         $audibilityText.Foreground = [System.Windows.Media.Brushes]::Red
     })
@@ -225,9 +263,7 @@ $stopButton.Add_Click({
         $pauseButton.IsEnabled = $false
         $stopButton.IsEnabled = $false
 
-        [System.Threading.ThreadPool]::QueueUserWorkItem([System.Threading.WaitCallback] {
-                $session.Stop()
-            })
+        $script:stopTask = $session.StopAsync()
     })
 
 # Waveform history (Dual-channel split stereo)
@@ -238,14 +274,21 @@ $script:waveformHistoryR = New-Object System.Collections.Generic.List[double]
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(50)
 $timer.Add_Tick({
+        if ($null -ne $script:stopTask -and $script:stopTask.IsCompleted) {
+            $completedTask = $script:stopTask
+            $script:stopTask = $null
+            try { $result = $completedTask.GetAwaiter().GetResult() }
+            catch { $result = [DjStudio.Core.Session.SessionCompletedEventArgs]::new($_.Exception.GetBaseException().Message) }
+            Show-RecordingResult $result
+        }
         if ($session.IsRecording) {
             $timeText.Text = [TimeSpan]::FromSeconds($session.CurrentRecordingSeconds).ToString('hh\:mm\:ss')
         }
 
         # MIDI Fader updates
-        $ch1 = $session.Midi.Channel1Normalized
-        $ch2 = $session.Midi.Channel2Normalized
-        $xf = $session.Midi.CrossfaderNormalized
+        $ch1 = $session.Channel1Fader
+        $ch2 = $session.Channel2Fader
+        $xf = $session.Crossfader
 
         $ch1FaderBar.Value = $ch1 * 100.0
         $ch1FaderText.Text = "$([Math]::Round($ch1 * 100)) %"
@@ -356,7 +399,7 @@ function Show-MiniEditor {
     $editorWin.FindName("CloseButton").Add_Click({ $editorWin.Close() })
     $editorWin.FindName("ExportCueButton").Add_Click({
             $cueFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Set.cue")
-            [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", $session.Tracklist.ConfirmedTracks)
+            [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", $session.GetConfirmedTracks())
             [System.Windows.MessageBox]::Show("CUE-Sheet exportiert nach:`n$cueFile", "CUE Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         })
 
@@ -365,55 +408,40 @@ function Show-MiniEditor {
 $openEditorBtn.Add_Click({ Show-MiniEditor })
 $exportTracklistBtn.Add_Click({ Show-MiniEditor })
 
-# 1000ms Rekordbox Deck Metadata Reader
+# Apply the latest Rekordbox snapshot on the UI thread.
 $metaTimer = New-Object System.Windows.Threading.DispatcherTimer
-$metaTimer.Interval = [TimeSpan]::FromSeconds(1)
+$metaTimer.Interval = [TimeSpan]::FromMilliseconds(400)
 $metaTimer.Add_Tick({
-        try {
-            $hwnd = [DjStudio.Core.Common.NativeMethods]::FindWindow($null, "rekordbox")
-            if ($hwnd -eq [IntPtr]::Zero -or -not [DjStudio.Core.Common.NativeMethods]::IsWindowVisible($hwnd)) { return }
-
-            $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
-            if (-not $root) { return }
-
-            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
-            $texts = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
-
-            $d1 = $null; $d2 = $null
-            foreach ($t in $texts) {
-                $r = $t.Current.BoundingRectangle
-                if ($r.Height -ge 14 -and $r.Height -le 22 -and $r.Y -ge 280 -and $r.Y -le 330) {
-                    $name = $t.Current.Name
-                    if (-not [string]::IsNullOrWhiteSpace($name) -and $name -ne 'Not Loaded.') {
-                        if ($r.X -lt 500 -and -not $d1) { $d1 = $name }
-                        elseif ($r.X -ge 700 -and -not $d2) { $d2 = $name }
-                    }
-                }
-            }
-
-            if ($d1) { $session.Tracklist.SetDeckMetadata(1, $d1, "") }
-            if ($d2) { $session.Tracklist.SetDeckMetadata(2, $d2, "") }
-        }
-        catch {
-            # Silent exception handling during window minimisation/redrawing
-        }
+        $session.UpdateRekordboxDecks($metadata.ReadDecks())
+        if ($session.IsRecording) { Update-TracklistDisplay }
     })
 $metaTimer.Start()
 
+$window.Add_Closing({
+        param($sender, $args)
+        if ($null -ne $script:stopTask) { $args.Cancel = $true }
+    })
 $window.Add_Closed({
         $timer.Stop()
         $metaTimer.Stop()
-        $session.Dispose()
+        $metadata.Dispose()
+        try { $session.Dispose() }
+        finally {
+            if ($null -ne $script:mutedOutput) {
+                $script:mutedOutput.Dispose()
+                $script:mutedOutput = $null
+            }
+        }
     })
 
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "DJ RECORDING STUDIO · GUI GESTARTET" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
+if ($InitializeOnly) { return }
+
 $app = [System.Windows.Application]::Current
 if (-not $app) {
     $app = New-Object System.Windows.Application
 }
-$window.Show()
-$window.Activate()
 [void]$app.Run($window)

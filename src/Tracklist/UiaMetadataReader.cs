@@ -7,6 +7,9 @@ namespace DjStudio.Core.Tracklist
         public int DeckNumber { get; set; }
         public string Title { get; set; }
         public string Artist { get; set; }
+        public bool? IsPlaying { get; set; }
+        public double? ChannelFader { get; set; }
+        public double? Crossfader { get; set; }
         public bool IsLoaded => !string.IsNullOrWhiteSpace(Title) && !Title.Equals("Not Loaded.", StringComparison.OrdinalIgnoreCase);
         public DateTime TimestampUtc { get; set; } = DateTime.UtcNow;
 

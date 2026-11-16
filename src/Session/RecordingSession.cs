@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using DjStudio.Core.Audio;
 using DjStudio.Core.Export;
 using DjStudio.Core.Midi;
@@ -42,6 +43,7 @@ namespace DjStudio.Core.Session
         private readonly AudioRingBuffer ringBuffer = new AudioRingBuffer(2048);
         private readonly Midi14BitParser midiParser = new Midi14BitParser();
         private readonly AudibilityFsm tracklistFsm = new AudibilityFsm();
+        private readonly object tracklistLock = new object();
 
         private WasapiCaptureEngine audioEngine;
         private Flx4MidiEngine midiEngine;
@@ -49,6 +51,8 @@ namespace DjStudio.Core.Session
         private Thread diskWriterThread;
         private volatile bool isRecording;
         private volatile bool isPaused;
+        private DeckMetadata deck1Metadata;
+        private DeckMetadata deck2Metadata;
         private string tempWavPath;
         private ExportOptions currentExportOptions;
 
@@ -65,6 +69,9 @@ namespace DjStudio.Core.Session
         public double PeakRightDbfs => audioEngine?.PeakRightDbfs ?? -60.0;
         public float PeakLeft => audioEngine?.PeakLeft ?? 0f;
         public float PeakRight => audioEngine?.PeakRight ?? 0f;
+        public double Channel1Fader => deck1Metadata?.ChannelFader ?? midiParser.Channel1Normalized;
+        public double Channel2Fader => deck2Metadata?.ChannelFader ?? midiParser.Channel2Normalized;
+        public double Crossfader => deck1Metadata?.Crossfader ?? midiParser.CrossfaderNormalized;
 
         public string LastError { get; private set; }
 
@@ -77,7 +84,6 @@ namespace DjStudio.Core.Session
             audioEngine.OnError += err => { LastError = err; };
             midiEngine = new Flx4MidiEngine(midiParser);
             midiEngine.OnError += err => { LastError = err; };
-            tracklistFsm.BindMidiParser(midiParser, () => CurrentRecordingSeconds);
             try
             {
                 midiEngine.Start();
@@ -85,7 +91,7 @@ namespace DjStudio.Core.Session
             catch { }
         }
 
-        public bool StartMonitoring(string audioEndpoint)
+        public bool StartMonitoring(string audioEndpoint, bool isCaptureFlow = false)
         {
             if (!midiEngine.IsListening)
             {
@@ -95,7 +101,7 @@ namespace DjStudio.Core.Session
             if (audioEngine.IsRunning) return true;
             try
             {
-                audioEngine.Start(audioEndpoint, isCaptureFlow: false);
+                audioEngine.Start(audioEndpoint, isCaptureFlow);
                 return true;
             }
             catch
@@ -106,19 +112,21 @@ namespace DjStudio.Core.Session
 
         public void StopMonitoring()
         {
-            if (!isRecording && audioEngine != null && audioEngine.IsRunning)
+            if (!isRecording)
             {
                 audioEngine.Stop();
             }
         }
 
-        public bool Start(string audioEndpoint, string outputDirectory, string sessionName, ExportOptions exportOptions)
+        public bool Start(string audioEndpoint, string outputDirectory, string sessionName, ExportOptions exportOptions,
+            bool isCaptureFlow = false)
         {
             if (isRecording) return false;
 
             if (!DiskSpaceMonitor.HasSufficientSpace(outputDirectory, 2.0))
             {
-                OnSessionError?.Invoke("Insufficient disk space (< 2.0 GiB available).");
+                LastError = "Insufficient disk space (< 2.0 GiB available).";
+                OnSessionError?.Invoke(LastError);
                 return false;
             }
 
@@ -133,28 +141,12 @@ namespace DjStudio.Core.Session
 
             try
             {
+                audioEngine.Stop();
                 ringBuffer.Reset();
-
-                if (!audioEngine.IsRunning)
+                audioEngine.Start(audioEndpoint, isCaptureFlow);
+                for (int waited = 0; audioEngine.StreamInfo == null && audioEngine.IsRunning && waited < 1000; waited += 20)
                 {
-                    audioEngine.Start(audioEndpoint, isCaptureFlow: false);
-
-                    // Wait briefly for format negotiation
-                    int waited = 0;
-                    while (audioEngine.StreamInfo == null && waited < 1000)
-                    {
-                        Thread.Sleep(20);
-                        waited += 20;
-                    }
-                }
-                else
-                {
-                    int waited = 0;
-                    while (audioEngine.StreamInfo == null && waited < 500)
-                    {
-                        Thread.Sleep(20);
-                        waited += 20;
-                    }
+                    Thread.Sleep(20);
                 }
 
                 if (audioEngine.StreamInfo == null)
@@ -177,7 +169,11 @@ namespace DjStudio.Core.Session
                 {
                     midiParser.SetInitialFaderState(Midi14BitParser.Max14BitValue, 0, Midi14BitParser.Max14BitValue / 2);
                 }
-                tracklistFsm.UpdateFaders(midiParser.Channel1Normalized, midiParser.Channel2Normalized, midiParser.CrossfaderNormalized, 0.0);
+                lock (tracklistLock)
+                {
+                    tracklistFsm.ResetRecording();
+                    AdvanceTracklist(0.0);
+                }
 
                 isRecording = true;
                 isPaused = false;
@@ -199,7 +195,8 @@ namespace DjStudio.Core.Session
                 midiEngine.Stop();
                 wavWriter?.Dispose();
                 wavWriter = null;
-                OnSessionError?.Invoke($"Session start failed: {ex.Message}");
+                LastError = $"Session start failed: {ex.Message}";
+                OnSessionError?.Invoke(LastError);
                 return false;
             }
         }
@@ -222,20 +219,64 @@ namespace DjStudio.Core.Session
 
         public void Stop()
         {
-            if (!isRecording) return;
+            var result = FinishRecording();
+            if (result != null)
+            {
+                SessionCompleted?.Invoke(this, result);
+            }
+        }
 
-            isRecording = false;
-            isPaused = false;
+        // The GUI reads the result on its dispatcher thread.
+        public Task<SessionCompletedEventArgs> StopAsync() => Task.Run(FinishRecording);
 
+        public TrackEntry[] GetConfirmedTracks()
+        {
+            lock (tracklistLock)
+            {
+                var entries = tracklistFsm.ConfirmedTracks;
+                var snapshot = new TrackEntry[entries.Count];
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    snapshot[i] = entries[i].Copy();
+                }
+                return snapshot;
+            }
+        }
+
+        public void UpdateRekordboxDecks(DeckMetadata[] decks)
+        {
+            lock (tracklistLock)
+            {
+                deck1Metadata = decks?[0];
+                deck2Metadata = decks?[1];
+                double time = CurrentRecordingSeconds;
+                tracklistFsm.SetDeckMetadata(1, deck1Metadata?.Title, deck1Metadata?.Artist,
+                    deck1Metadata?.IsPlaying ?? false, time);
+                tracklistFsm.SetDeckMetadata(2, deck2Metadata?.Title, deck2Metadata?.Artist,
+                    deck2Metadata?.IsPlaying ?? false, time);
+            }
+        }
+
+        private void AdvanceTracklist(double currentTime)
+        {
+            tracklistFsm.UpdateFaders(Channel1Fader, Channel2Fader, Crossfader, currentTime);
+        }
+
+        private SessionCompletedEventArgs FinishRecording()
+        {
+            if (!isRecording) return null;
             audioEngine.Stop();
+            isRecording = false;
             // Keep midiEngine listening for continuous controller monitoring
 
             if (diskWriterThread != null && diskWriterThread.IsAlive)
             {
-                diskWriterThread.Join(3000);
+                diskWriterThread.Join();
             }
             diskWriterThread = null;
 
+            isPaused = false;
+            double duration = CurrentRecordingSeconds;
             if (wavWriter != null)
             {
                 wavWriter.Close();
@@ -243,12 +284,15 @@ namespace DjStudio.Core.Session
             }
 
             // Close pending tracks in FSM
-            tracklistFsm.StopAll(CurrentRecordingSeconds);
-            currentExportOptions.Tracklist = tracklistFsm.ConfirmedTracks;
+            lock (tracklistLock)
+            {
+                tracklistFsm.StopAll(duration);
+                currentExportOptions.Tracklist = GetConfirmedTracks();
+            }
 
             // Execute automated export pipeline
             var report = ExportPipeline.Execute(tempWavPath, currentExportOptions);
-            SessionCompleted?.Invoke(this, new SessionCompletedEventArgs(report, tracklistFsm.ConfirmedTracks.Count));
+            return new SessionCompletedEventArgs(report, currentExportOptions.Tracklist.Count);
         }
 
         private void DiskWriterLoop()
@@ -270,7 +314,13 @@ namespace DjStudio.Core.Session
                 }
 
                 // Advance FSM with current recording audio time
-                tracklistFsm.Tick(CurrentRecordingSeconds);
+                if (isRecording && !isPaused)
+                {
+                    lock (tracklistLock)
+                    {
+                        AdvanceTracklist(CurrentRecordingSeconds);
+                    }
+                }
 
                 // Checkpoint every 5 seconds
                 long now = Environment.TickCount64;

@@ -24,6 +24,7 @@ namespace DjStudio.Core.Tracklist
 
         public string CurrentTitle { get; set; }
         public string CurrentArtist { get; set; }
+        public bool? IsPlaying { get; internal set; }
 
         public TrackEntry CurrentEntry { get; private set; }
 
@@ -58,8 +59,8 @@ namespace DjStudio.Core.Tracklist
             {
                 Id = nextId,
                 DeckNumber = DeckNumber,
-                Title = CurrentTitle ?? $"Track {nextId}",
-                Artist = CurrentArtist ?? "Unknown Artist",
+                Title = string.IsNullOrWhiteSpace(CurrentTitle) ? $"Track {nextId}" : CurrentTitle,
+                Artist = string.IsNullOrWhiteSpace(CurrentArtist) ? "Unknown Artist" : CurrentArtist,
                 StartSeconds = ActiveStartSeconds,
                 EndSeconds = currentTime,
                 IsConfident = !string.IsNullOrWhiteSpace(CurrentTitle)
@@ -165,15 +166,37 @@ namespace DjStudio.Core.Tracklist
             };
         }
 
-        public void SetDeckMetadata(int deckNumber, string title, string artist)
+        public void ResetRecording()
+        {
+            deck1.Reset();
+            deck2.Reset();
+            confirmedTracks.Clear();
+            nextTrackId = 1;
+        }
+
+        public void SetDeckMetadata(int deckNumber, string title, string artist, bool? isPlaying = null,
+            double currentTime = 0.0)
         {
             var deck = deckNumber == 2 ? deck2 : deck1;
+            if (deck.CurrentTitle == title && deck.CurrentArtist == artist && deck.IsPlaying == isPlaying) return;
+
+            bool trackChanged = !string.IsNullOrWhiteSpace(deck.CurrentTitle) &&
+                (!string.Equals(deck.CurrentTitle, title, StringComparison.Ordinal) ||
+                 (!string.IsNullOrWhiteSpace(deck.CurrentArtist) && !string.IsNullOrWhiteSpace(artist) &&
+                  !string.Equals(deck.CurrentArtist, artist, StringComparison.Ordinal)));
+            if (trackChanged)
+            {
+                var finished = deck.Terminate(currentTime);
+                if (finished != null) OnTrackCompleted?.Invoke(finished);
+            }
+
             deck.CurrentTitle = title;
             deck.CurrentArtist = artist;
+            deck.IsPlaying = isPlaying;
 
-            if (deck.CurrentEntry != null)
+            if (deck.CurrentEntry != null && !string.IsNullOrWhiteSpace(title))
             {
-                if (!string.IsNullOrWhiteSpace(title)) deck.CurrentEntry.Title = title;
+                deck.CurrentEntry.Title = title;
                 if (!string.IsNullOrWhiteSpace(artist)) deck.CurrentEntry.Artist = artist;
                 deck.CurrentEntry.IsConfident = true;
                 OnTrackUpdated?.Invoke(deck.CurrentEntry);
@@ -185,12 +208,7 @@ namespace DjStudio.Core.Tracklist
             Channel1Fader = Math.Clamp(ch1, 0.0, 1.0);
             Channel2Fader = Math.Clamp(ch2, 0.0, 1.0);
             Crossfader = Math.Clamp(xfader, 0.0, 1.0);
-
-            bool deck1Audible = IsDeckAudible(Channel1Fader, Crossfader, isDeck1: true);
-            bool deck2Audible = IsDeckAudible(Channel2Fader, Crossfader, isDeck1: false);
-
-            ProcessDeck(deck1, deck1Audible, currentTime);
-            ProcessDeck(deck2, deck2Audible, currentTime);
+            Tick(currentTime);
         }
 
         public void Tick(double currentTime)
@@ -198,8 +216,8 @@ namespace DjStudio.Core.Tracklist
             bool deck1Audible = IsDeckAudible(Channel1Fader, Crossfader, isDeck1: true);
             bool deck2Audible = IsDeckAudible(Channel2Fader, Crossfader, isDeck1: false);
 
-            ProcessDeck(deck1, deck1Audible, currentTime);
-            ProcessDeck(deck2, deck2Audible, currentTime);
+            ProcessDeck(deck1, deck1Audible && deck1.IsPlaying != false, currentTime);
+            ProcessDeck(deck2, deck2Audible && deck2.IsPlaying != false, currentTime);
         }
 
         private bool IsDeckAudible(double chFader, double xfader, bool isDeck1)

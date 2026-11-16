@@ -41,7 +41,15 @@ Damit das DJ Recording Studio den Master-Mix bitgenau und ohne Beeinträchtigung
 4. **WICHTIG – PC MASTER OUT aktivieren:**
    - In der oberen Kopfleiste von rekordbox befindet sich direkt links neben dem Zahnrad-Symbol ein kleines **Lautsprechersymbol** (**PC MASTER OUT**).
    - Klicken Sie dieses Symbol an, sodass es **aktiv / beleuchtet** ist.
-   - *Was bewirkt das?* Rekordbox leitet nun das Master-Audiosignal parallel in voller 48-kHz-Studioqualität an den Windows-Standardausgang (`Lautsprecher Synaptics SmartAudio HD`). Der Kopfhörer-Mix (CUE) verbleibt zu 100 % isoliert auf Ihrem DDJ-FLX4 (>54 dB CUE-Trennung nachgewiesen).
+   - Rekordbox gibt den Master am DDJ-FLX4 aus und spiegelt ihn an einen Windows-Wiedergabe-Endpunkt. Der Kopfhörer-CUE bleibt am DDJ-FLX4.
+
+### Master über den FLX4 mit stummen Laptoplautsprechern
+
+1. Lassen Sie **PC MASTER OUT** in rekordbox aktiv und behalten Sie den DDJ-FLX4 als Master-Ausgang bei.
+2. Wählen Sie im Aufnahmetool den Windows-Endpunkt, auf den rekordbox den Master spiegelt, etwa **Lautsprecher (Synaptics SmartAudio HD) (Loopback)**.
+3. Aktivieren Sie im Aufnahmetool **Windows-Ausgabe stummschalten** und prüfen Sie den Ausschlag der beiden Pegelanzeigen. Der Test am Synaptics-Endpunkt hat gezeigt, dass Windows ihn stummschalten kann, während die Aufnahme weiterhin das Signal erhält. Das Verhalten hängt vom Audiotreiber ab. Die App stellt den vorherigen Stummzustand beim normalen Schließen wieder her.
+
+Bei **deaktiviertem PC MASTER OUT** braucht das Aufnahmetool einen eigenen Signalweg. Der direkte FLX4-WASAPI-Zugriff wurde bei laufendem rekordbox mit `0x8889000A` abgewiesen. Ein separater Stereo-Line-Eingang lässt sich als **Eingang** auswählen und mit dem FLX4-Master verbinden. Alternativ kann die interne Aufnahme in rekordbox den **Master Out** direkt aufnehmen.
 
 ---
 
@@ -79,7 +87,7 @@ Starten Sie die Anwendung wahlweise über:
 ### Aufnahme-Workflow:
 
 1. **Audioquelle & Format wählen:**
-   - Wählen Sie Ihren PC MASTER OUT Endpunkt (in der Regel `Lautsprecher (Synaptics SmartAudio HD)`).
+   - Wählen Sie Ihren PC MASTER OUT Endpunkt mit dem Zusatz **Loopback** oder einen angeschlossenen Stereo-Eingang mit dem Zusatz **Eingang**.
    - Wählen Sie Ihr gewünschtes Zielformat:
      - `MP3 · 192 kbit/s`: Ideal für Mixcloud / SoundCloud / Web-Upload.
      - `MP3 · 320 kbit/s`: Höchste MP3-Qualität.
@@ -103,7 +111,8 @@ Starten Sie die Anwendung wahlweise über:
 Das DJ Recording Studio verfügt über eine hochpräzise **80/50/10-Hörbarkeits-Erkennungs-Engine**:
 
 1. **Hörbarkeitskriterien:**
-   - Ein Track auf Deck 1 gilt als aktiv eingeblendet, wenn sein Kanal-Fader mindestens **80 %** erreicht und der Crossfader nicht auf die Gegenseite ($< 50\%$) gezogen ist.
+   - Wählen Sie in rekordbox die horizontale 2-Deck-Ansicht. Das Tool liest Titel, vorhandenen Interpreten und den laufenden Deck-Zeitgeber aus dieser Ansicht. Halten Sie das rekordbox-Fenster geöffnet.
+   - Für einen Track muss die Wiedergabe laufen, der Kanal-Fader mindestens **80 %** erreichen und der Crossfader das Deck freigeben.
 2. **Bestätigungsfenster (10 Sekunden):**
    - Bleibt der Track 10 Sekunden lang stabil hörbar, wird er automatisch als offizieller Track mit seinem exakten Einblend-Zeitstempel im Set registriert. Kurzes Vorhören oder Fader-Antesten wird verworfen.
 3. **Re-Transition-Schutz (15 Sekunden):**

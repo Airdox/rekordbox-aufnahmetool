@@ -5,10 +5,7 @@ Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 
-if (-not ([System.Management.Automation.PSTypeName]'DjStudio.Core.Session.RecordingSession').Type) {
-    $csFiles = Get-ChildItem -Path src -Filter *.cs -Recurse | Select-Object -ExpandProperty FullName
-    Add-Type -Path $csFiles
-}
+& (Join-Path $PSScriptRoot '..\src\Import-DjStudioCore.ps1')
 
 # 1. Parse MainWindow XAML
 $xamlMain = Join-Path 'src' 'UI/MainWindow.xaml'
@@ -24,7 +21,7 @@ $requiredControls = @(
     "DiskSpaceTextBlock", "MeterLeftBar", "MeterRightBar", "MeterLeftText", "MeterRightText",
     "Ch1FaderBar", "Ch2FaderBar", "CrossfaderBar", "Ch1FaderText", "Ch2FaderText", "CrossfaderText",
     "AudibilityStatusText", "TrackListView", "TrackCountText", "StatusMessageText", "DropoutText",
-    "WaveformCanvas"
+    "WaveformCanvas", "MuteOutputCheckBox"
 )
 
 foreach ($c in $requiredControls) {

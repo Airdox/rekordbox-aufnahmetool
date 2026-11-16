@@ -67,7 +67,7 @@ namespace DjStudio
             Exception playbackError = null;
             var playback = new Thread(() =>
             {
-                try { Thread.Sleep(1200); PlayTestTone(selector); }
+                try { Thread.Sleep(1200); PlayTestTone(selector, 3); }
                 catch (Exception error) { playbackError = error; }
             });
             playback.SetApartmentState(ApartmentState.MTA);
@@ -79,10 +79,15 @@ namespace DjStudio
             return report;
         }
 
-        private static void PlayTestTone(string selector)
+        public static System.Threading.Tasks.Task PlayTestToneAsync(string selector, int seconds)
+        {
+            return System.Threading.Tasks.Task.Run(() => PlayTestTone(selector, seconds));
+        }
+
+        private static void PlayTestTone(string selector, int seconds)
         {
             const int rate = 48000;
-            const int frames = rate * 3;
+            int frames = rate * seconds;
             var tone = new short[frames * 2];
             for (int i = 0; i < frames; i++)
             {
@@ -91,7 +96,8 @@ namespace DjStudio
                 tone[2 * i + 1] = (short)(1100 * fade * Math.Sin(i * 2 * Math.PI * 997 / rate));
             }
 
-            var enumerator = (IDeviceEnumerator)new DeviceEnumerator();
+            var enumerator = (IDeviceEnumerator)Activator.CreateInstance(
+                Type.GetTypeFromCLSID(typeof(DeviceEnumerator).GUID));
             IDevice device = null;
             IAudioClient client = null;
             IRenderClient render = null;
@@ -123,7 +129,7 @@ namespace DjStudio
                 try
                 {
                     var timer = Stopwatch.StartNew();
-                    while (timer.Elapsed.TotalSeconds < 5)
+                    while (timer.Elapsed.TotalSeconds < seconds + 2)
                     {
                         Check(client.GetCurrentPadding(out uint padding), "Read test render padding");
                         if (sent == frames && padding == 0) return;

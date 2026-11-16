@@ -2,16 +2,7 @@
 $ErrorActionPreference = 'Stop'
 
 $scriptDir = $PSScriptRoot
-$srcDir = Join-Path $scriptDir '..\src'
-
-$files = @(
-    Get-ChildItem -Path $srcDir -Filter *.cs -Recurse | Where-Object { $_.DirectoryName -notmatch "Launcher" } | Select-Object -ExpandProperty FullName
-    Join-Path $scriptDir 'TestRunner.cs'
-)
-
-Write-Host "Compiling $($files.Count) C# source files with Roslyn..." -ForegroundColor Cyan
-
-Add-Type -Path $files
+& (Join-Path $scriptDir '..\src\Import-DjStudioCore.ps1') -TestSource (Join-Path $scriptDir 'TestRunner.cs')
 
 $exitCode = [DjStudio.Tests.TestRunner]::Main()
 if ($exitCode -ne 0) {

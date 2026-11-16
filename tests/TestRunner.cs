@@ -32,6 +32,8 @@ namespace DjStudio.Tests
             RunTest("Export: Pipeline to MP3 & FLAC with CUE Sheet", TestExportPipeline);
             RunTest("Session: RecordingSession Lifecycle & Integration", TestRecordingSession);
             RunTest("Tracklist: Metadata Provider & FSM Integration", TestMetadataProvider);
+            RunTest("Tracklist: Rekordbox deck labels, playback, switch and reset", TestRekordboxTrackSwitch);
+            RunTest("Tracklist: Track confirmation thread-safety past 10s (Bug 1 regression)", TestTrackConfirmationThreadSafety);
 
             Console.WriteLine("--------------------------------------------------");
             Console.WriteLine($"RESULTS: {passed} passed, {failed} failed. Total: {passed + failed}");
@@ -372,6 +374,56 @@ namespace DjStudio.Tests
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
+        }
+
+        private static void TestRekordboxTrackSwitch()
+        {
+            var labels = new List<RekordboxText>();
+            labels.Add(new RekordboxText { Name = "Unrelated library text", X = 100 });
+            foreach (var source in new[]
+            {
+                (Title: "Second track", Artist: "Second artist", Anchor: "Key: Am", X: 1800),
+                (Title: "First track", Artist: "First artist", Anchor: "Tonart: C", X: 1100)
+            })
+            {
+                labels.Add(new RekordboxText { Name = source.Title });
+                labels.Add(new RekordboxText { Name = source.Artist });
+                labels.Add(new RekordboxText { Name = "125.00" });
+                labels.Add(new RekordboxText { HelpText = source.Anchor, X = source.X });
+                labels.Add(new RekordboxText { Name = "-04:12" });
+                labels.Add(new RekordboxText { Name = ".1" });
+                labels.Add(new RekordboxText { Name = "00:02" });
+                labels.Add(new RekordboxText { Name = ",5" });
+            }
+            var decks = RekordboxDeckLayout.FindDecks(labels);
+            Assert(decks.Count == 2 && decks[0] > decks[1], "Deck slots must be ordered left to right");
+            Assert(RekordboxDeckLayout.ReadPosition("02:14", ",5") == 134.5, "Deck elapsed clock parsing");
+
+            var fsm = new AudibilityFsm();
+            for (int i = 0; i < decks.Count; i++)
+            {
+                int index = decks[i];
+                fsm.SetDeckMetadata(i + 1, labels[index - 3].Name, labels[index - 2].Name, i == 0);
+            }
+            fsm.UpdateFaders(1, 1, 0.5, 0);
+            fsm.Tick(10.5);
+            Assert(fsm.ConfirmedTracks.Count == 1, "A loaded but paused deck must not be listed");
+            fsm.SetDeckMetadata(1, "First track", "First artist", false, 15);
+            fsm.SetDeckMetadata(2, "Second track", "Second artist", true, 15);
+            fsm.Tick(15);
+            fsm.Tick(26);
+            var tracks = fsm.ConfirmedTracks;
+            Assert(tracks.Count == 2 && tracks[0].DeckNumber == 1 && tracks[1].DeckNumber == 2, "Switch order");
+            Assert(tracks[0].Title == "First track" && tracks[0].Artist == "First artist", "Deck 1 metadata");
+            Assert(tracks[1].Title == "Second track" && tracks[1].Artist == "Second artist", "Deck 2 metadata");
+
+            fsm.SetDeckMetadata(2, "Reloaded track", "New artist", true, 27);
+            fsm.Tick(27);
+            fsm.Tick(37.1);
+            Assert(tracks.Count == 3 && tracks[1].Title == "Second track", "Reloading must preserve previous metadata");
+            Assert(tracks[2].Title == "Reloaded track", "Reload should start a new entry");
+            fsm.ResetRecording();
+            Assert(fsm.ConfirmedTracks.Count == 0, "Next recording must start with an empty tracklist");
         }
 
         private static void TestMetadataProvider()

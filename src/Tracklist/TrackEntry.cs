@@ -4,6 +4,8 @@ namespace DjStudio.Core.Tracklist
 {
     public sealed class TrackEntry
     {
+        internal TrackEntry Copy() => (TrackEntry)MemberwiseClone();
+
         public int Id { get; set; }
         public int DeckNumber { get; set; } // 1 or 2
         public string Title { get; set; }
