@@ -74,7 +74,8 @@ Starten Sie die Anwendung wahlweise über:
 |  [R] [======================] -14.2 dBFS    CH 2 Fader: [          ]  0% |
 |                                             Crossfader: [====|=====] 50% |
 +--------------------------------------------------------------------------+
-|  Audio-Endpunkt: [Lautsprecher (Synaptics SmartAudio HD)          v]     |
+|  Audio-Endpunkt: [Lautsprecher (Synaptics SmartAudio HD) (Loopback)   v] |
+|  [X] Windows-Ausgabe stummschalten                                       |
 |  Zielformat:     [MP3 · 192 kbit/s                                v]     |
 |  Dateiname:      [Live_Set_20261115                                ]     |
 +--------------------------------------------------------------------------+
@@ -87,7 +88,8 @@ Starten Sie die Anwendung wahlweise über:
 ### Aufnahme-Workflow:
 
 1. **Audioquelle & Format wählen:**
-   - Wählen Sie Ihren PC MASTER OUT Endpunkt mit dem Zusatz **Loopback** oder einen angeschlossenen Stereo-Eingang mit dem Zusatz **Eingang**.
+   - Wählen Sie Ihren PC MASTER OUT Endpunkt mit dem Zusatz **Loopback** (z. B. `Lautsprecher (Synaptics SmartAudio HD) (Loopback)`) oder einen angeschlossenen Stereo-Eingang mit dem Zusatz **Eingang**.
+   - **Tipp (Stumme Laptop-Lautsprecher):** Setzen Sie den Haken bei **Windows-Ausgabe stummschalten**. Dadurch bleibt der Master am DDJ-FLX4 aktiv und hörbar, die integrierten Laptop-Lautsprecher bleiben jedoch stumm, während der Loopback-Stream das Audiosignal sauber aufzeichnet.
    - Wählen Sie Ihr gewünschtes Zielformat:
      - `MP3 · 192 kbit/s`: Ideal für Mixcloud / SoundCloud / Web-Upload.
      - `MP3 · 320 kbit/s`: Höchste MP3-Qualität.
