@@ -448,51 +448,50 @@ namespace DjStudio.Tests
 
         private static void TestTrackConfirmationThreadSafety()
         {
-            using (var session = new DjStudio.Core.Session.RecordingSession())
+            var fsm = new DjStudio.Core.Tracklist.AudibilityFsm();
+            fsm.SetDeckMetadata(1, "Safety Track A", "Artist A", true, 0.0);
+            fsm.UpdateFaders(1.0, 0.0, 0.5, 0.0);
+
+            Assert(fsm.ConfirmedTracks.Count == 0, "No tracks confirmed initially");
+
+            // Simulate background worker thread ticking past 10 seconds (the crash threshold in Bug 1)
+            Exception threadEx = null;
+            int confirmedEventCount = 0;
+            fsm.OnTrackConfirmed += (track) =>
             {
-                var decks = new[]
-                {
-                    new DeckMetadata { DeckNumber = 1, Title = "Safety Track A", Artist = "Artist A", IsPlaying = true, ChannelFader = 1.0, Crossfader = 0.5 },
-                    new DeckMetadata { DeckNumber = 2, Title = "Safety Track B", Artist = "Artist B", IsPlaying = false, ChannelFader = 0.0, Crossfader = 0.5 }
-                };
+                Interlocked.Increment(ref confirmedEventCount);
+            };
 
-                session.UpdateRekordboxDecks(decks);
-                Assert(session.GetConfirmedTracks().Length == 0, "No tracks confirmed initially");
-
-                // Simulate background thread advancing FSM past 10 seconds (the crash threshold in Bug 1)
-                Exception threadEx = null;
-                var worker = new Thread(() =>
+            var worker = new Thread(() =>
+            {
+                try
                 {
-                    try
+                    for (double t = 0.5; t <= 12.0; t += 0.5)
                     {
-                        for (double t = 0.5; t <= 12.0; t += 0.5)
-                        {
-                            session.UpdateRekordboxDecks(decks);
-                            Thread.Sleep(5);
-                        }
+                        fsm.Tick(t);
+                        Thread.Sleep(5);
                     }
-                    catch (Exception ex)
-                    {
-                        threadEx = ex;
-                    }
-                });
-
-                worker.Start();
-
-                // Concurrently read confirmed tracks from simulated UI thread
-                for (int i = 0; i < 30; i++)
-                {
-                    var snapshot = session.GetConfirmedTracks();
-                    Assert(snapshot != null, "Snapshot must not be null");
-                    Thread.Sleep(5);
                 }
+                catch (Exception ex)
+                {
+                    threadEx = ex;
+                }
+            });
 
-                worker.Join();
-                Assert(threadEx == null, $"Background thread threw exception: {threadEx?.Message}");
-                var finalTracks = session.GetConfirmedTracks();
-                Assert(finalTracks.Length >= 1, "Track A must be confirmed after >= 10 seconds");
-                Assert(finalTracks[0].Title == "Safety Track A", "Title match on confirmed track");
+            worker.Start();
+
+            // Concurrently read confirmed tracks from simulated UI thread
+            for (int i = 0; i < 30; i++)
+            {
+                var count = fsm.ConfirmedTracks.Count;
+                Thread.Sleep(5);
             }
+
+            worker.Join();
+            Assert(threadEx == null, $"Background thread threw exception: {threadEx?.Message}");
+            Assert(fsm.ConfirmedTracks.Count == 1, "Track A must be confirmed after >= 10 seconds");
+            Assert(fsm.ConfirmedTracks[0].Title == "Safety Track A", "Title match on confirmed track");
+            Assert(confirmedEventCount == 1, "OnTrackConfirmed event must be fired exactly once");
         }
     }
 }
