@@ -33,7 +33,7 @@ function Generate-SyntheticWav {
     if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     
     # Generate pure sine wave 24-bit PCM WAV using ffmpeg
-    & ffmpeg -v error -y -f lavfi -i "sine=f=$Frequency:r=$SampleRate:d=$DurationSeconds" -ac $Channels -c:a pcm_s24le "$Path"
+    & ffmpeg -v error -y -f lavfi -i "sine=f=${Frequency}:r=${SampleRate}:d=${DurationSeconds}" -ac $Channels -c:a pcm_s24le "$Path"
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Path)) {
         throw "Failed to generate synthetic WAV: $Path"
     }

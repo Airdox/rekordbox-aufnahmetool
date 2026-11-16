@@ -243,8 +243,10 @@ function Save-SessionJournalAtomic {
         $fs.Dispose()
     }
 
-    # 2. Atomarer Move / Replace via Win32 MoveFileExW (MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
-    $flags = [uint32]([DjStudio.Core.Common.NativeMethods]::MOVEFILE_REPLACE_EXISTING -bor [DjStudio.Core.Common.NativeMethods]::MOVEFILE_WRITE_THROUGH)
+    # 2. Atomarer Move / Replace via Win32 MoveFileExW (MOVEFILE_REPLACE_EXISTING = 0x1 | MOVEFILE_WRITE_THROUGH = 0x8)
+    $MOVEFILE_REPLACE_EXISTING = [uint32]0x1
+    $MOVEFILE_WRITE_THROUGH = [uint32]0x8
+    $flags = $MOVEFILE_REPLACE_EXISTING -bor $MOVEFILE_WRITE_THROUGH
     $success = [DjStudio.Core.Common.NativeMethods]::MoveFileExW($tempPath, $JournalPath, $flags)
     if (-not $success) {
         $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
@@ -387,8 +389,8 @@ Save-SessionJournalAtomic -JournalPath $benchmarkJournal -State $benchState
 $journalSize = (Get-Item $benchmarkJournal).Length
 Write-Host "Größe des Session-Journals mit 50 Tracks: $journalSize Bytes (~$([Math]::Round($journalSize / 1024, 2)) KB)"
 
-# 2. Latenzmessung: 100 atomare Schreiboperationen (Flush + MoveFileExW)
-$iterations = 100
+# 2. Latenzmessung: 30 atomare Schreiboperationen (Flush + MoveFileExW)
+$iterations = 30
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 for ($i = 0; $i -lt $iterations; $i++) {
     $benchState.LastHeartbeatUtc = [DateTime]::UtcNow.ToString("o")
@@ -398,7 +400,7 @@ $sw.Stop()
 
 $totalMs = $sw.ElapsedMilliseconds
 $avgMs = [Math]::Round($totalMs / $iterations, 3)
-Write-Host "Benchmark (100 atomare Schreibvorgänge inklusive Flush & Win32 MoveFileExW):"
+Write-Host "Benchmark ($iterations atomare Schreibvorgänge inklusive Flush & Win32 MoveFileExW):"
 Write-Host "  Gesamtdauer : $totalMs ms"
 Write-Host "  Durchschnitt: $avgMs ms pro atomarem Flush-Schreibvorgang"
 

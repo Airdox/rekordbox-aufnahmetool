@@ -25,7 +25,7 @@ $envInfo = [PSCustomObject]@{
     CPU                = "$($cpu.Name.Trim()) ($($cpu.NumberOfCores) Cores / $($cpu.NumberOfLogicalProcessors) Threads)"
     RAM_Total_GB       = [Math]::Round($ram.Sum / 1GB, 2)
     PowerShell_Version = $PSVersionTable.PSVersion.ToString()
-    CLR_Version        = $PSVersionTable.CLRVersion.ToString()
+    CLR_Version        = [System.Environment]::Version.ToString()
 }
 
 Write-Host "Umgebung:" -ForegroundColor Yellow
