@@ -64,26 +64,15 @@ Starten Sie die Anwendung wahlweise über:
 
 ### Bedienoberfläche (MainWindow):
 
-```
-+--------------------------------------------------------------------------+
-|  DJ RECORDING STUDIO · DDJ-FLX4 & rekordbox Edition       [ - ] [ X ]    |
-+--------------------------------------------------------------------------+
-|  STATUS: Bereit   |   AUFNAHMEZEIT: 00:00:00   |   DROPS: 0 Frames       |
-+--------------------------------------------------------------------------+
-|  [L] [======================] -14.2 dBFS    CH 1 Fader: [=======   ] 72% |
-|  [R] [======================] -14.2 dBFS    CH 2 Fader: [          ]  0% |
-|                                             Crossfader: [====|=====] 50% |
-+--------------------------------------------------------------------------+
-|  Audio-Endpunkt: [Lautsprecher (Synaptics SmartAudio HD) (Loopback)   v] |
-|  [X] Windows-Ausgabe stummschalten                                       |
-|  Zielformat:     [MP3 · 192 kbit/s                                v]     |
-|  Dateiname:      [Live_Set_20261115                                ]     |
-+--------------------------------------------------------------------------+
-|  [  AUFNAHME STARTEN  ]        [  PAUSE  ]        [  AUFNAHME STOPPEN  ] |
-+--------------------------------------------------------------------------+
-|  Freier Speicher: 57.1 GB (OK)                 [ Mini-Editor oeffnen ]   |
-+--------------------------------------------------------------------------+
-```
+- **Kopfzeile:** Auswahl von Audioquelle, Windows-Stummschaltung, Format und Schnellzugriff auf Speicherort und Mini-Editor.
+- **Aufnahmedauer & Transportleiste:** Großanzeige der Aufnahmezeit (HH:MM:SS), freier Festplattenspeicher sowie Start-, Pause- und Stop-Buttons.
+- **Echtzeit-Wellenform & Spitzenpegel (Dominante Großanzeige):**
+  - **Zweikanal-Wellenformstreifen:** 100 Pixel hohe visuelle Echtzeit-Darstellung mit 6 Sekunden Verlauf. Kanal Links in Cyan, Kanal Rechts in Smaragdgrün.
+  - **Deckenreferenz & Hilfslinien:** Subtile 0 dBFS Decken- und Bodenlinien sowie -6 dBFS / -12 dBFS Leitlinien zur präzisen visuellen Pegelkontrolle.
+  - **True Peak Anzeige:** Exakter digitaler Spitzenwert in dBFS (`L: -X.X dBFS | R: -X.X dBFS`).
+  - **Clipping-Warnindikator:** Leuchtet bei Übersteuerung (≥ 0.0 dBFS) sofort rot auf (`⚠ CLIPPING`) und bleibt für 2 Sekunden sichtbar zwischengespeichert.
+- **Controller- & Hörbarkeits-Monitor:** Präzise Anzeige von Kanal-Fader 1, Crossfader und Kanal-Fader 2 in Prozent sowie der aktuelle Hörbarkeitsstatus (Deck 1 / Deck 2 / Übergang).
+- **Automatische Trackliste:** Live-Tabelle aller bestätigten Songs mit Startzeit, Deck-Nummer, Titel, Interpret und Status.
 
 ### Aufnahme-Workflow:
 
@@ -91,43 +80,59 @@ Starten Sie die Anwendung wahlweise über:
    - Wählen Sie Ihren PC MASTER OUT Endpunkt mit dem Zusatz **Loopback** (z. B. `Lautsprecher (Synaptics SmartAudio HD) (Loopback)`) oder einen angeschlossenen Stereo-Eingang mit dem Zusatz **Eingang**.
    - **Tipp (Stumme Laptop-Lautsprecher):** Setzen Sie den Haken bei **Windows-Ausgabe stummschalten**. Dadurch bleibt der Master am DDJ-FLX4 aktiv und hörbar, die integrierten Laptop-Lautsprecher bleiben jedoch stumm, während der Loopback-Stream das Audiosignal sauber aufzeichnet.
    - Wählen Sie Ihr gewünschtes Zielformat:
-     - `MP3 · 192 kbit/s`: Ideal für Mixcloud / SoundCloud / Web-Upload.
-     - `MP3 · 320 kbit/s`: Höchste MP3-Qualität.
-     - `FLAC · 24-bit`: Verlustfreie Archivierung bei geringerer Dateigröße.
-     - `WAV · 32-bit Float`: Unkomprimiertes Studio-Mastering-Format.
+     - `MP3 · 320 kbit/s`: Höchste MP3-Qualität mit ID3v2.3 Tags (Standard).
+     - `MP3 · 192 kbit/s`: Kompakte MP3-Größe für Web-Uploads.
+     - `FLAC · 24-bit`: Verlustfreie Archivierung bei reduzierter Dateigröße.
+     - `WAV · 24-bit`: Unkomprimiertes Studio-Mastering-Format.
 2. **Aufnahme starten:**
-   - Klicken Sie auf den grünen Button **Aufnahme starten** (oder drücken Sie `F5` / `Leertaste`).
-   - Die Statusanzeige schaltet auf **Aufnahme läuft**, der Timer beginnt zu zählen.
-3. **Pegel & Fader überwachen:**
-   - **Peak-Meters (L/R):** Zeigen mit 20 Hz Aktualisierungsrate den echten Audiopegel an. Idealerweise schlägt der Pegel zwischen **-18 dBFS und -6 dBFS** aus. Vermeiden Sie 0 dBFS (roter Bereich = Clipping).
-   - **Fader-Balken:** Zeigen die 14-Bit-Präzision Ihrer DDJ-FLX4-Fader live an.
-4. **Aufnahme beenden:**
-   - Klicken Sie auf **Aufnahme stoppen**.
-   - Das System schreibt final alle Header-Daten, konvertiert den temporären Stream atomar in Ihr Wunschformat und speichert die Datei im Ordner `artifacts/recordings/` (oder `recordings/`).
-   - Die Original-Rohdaten werden erst gelöscht, nachdem die Zieldatei bitgenau validiert wurde.
+   - Klicken Sie auf den roten Button **● AUFNAHME**.
+   - Die Statusanzeige schaltet auf **Aufnahme läuft**, der Timer zählt hoch und die Wellenform visualisiert das eingehende Signal live.
+3. **Aufnahme beenden & Metadaten eingeben (Prio 2 – Nach Rekordbox-Vorbild):**
+   - Klicken Sie auf **■ STOP**.
+   - Die Audioaufnahme stoppt sofort; die Rohdaten sind sicher als temporäre WAV-Datei auf dem Datenträger abgelegt.
+   - Es öffnet sich automatisch das **Metadaten- & Exportfenster**:
+     - **Mix-Titel & DJ / Interpret:** Frei editierbar, wird automatisch vorbefüllt.
+     - **Album / Event, Genre, Jahr, Datum & Kommentar:** Vollständige ID3v2.3 (MP3), Vorbis- (FLAC) oder INFO-Tags (WAV).
+     - **Dateiname:** Wird automatisch passend vorgeschlagen (z. B. `DJ - Mix-Titel_Zeitstempel`) und kann individuell angepasst werden.
+     - **Zielordner:** Frei wählbar mit Ordner-Browser.
+   - **Speichern & Exportieren:**
+     - Kodiert den Mix mit allen eingegebenen Metadaten.
+     - Erzeugt standardkonforme **CUE-Sheet-** (`.cue`) und **Tracklisten-Textdateien** (`_tracklist.txt`) im selben Ordner.
+     - **One Final Audio File Rule (Prio 1):** Nach erfolgreichem Export verbleibt ausschließlich die fertige Audiodatei (z. B. `.mp3`) sowie die CUE/TXT-Dateien im Zielordner. Die temporäre Arbeitsdatei (`_temp.wav`) und alle Staging-Dateien werden automatisch und rückstandslos bereinigt!
+     - *Fehlerschutz:* Sollte ein Export fehlschlagen, bleibt die temporäre WAV-Datei unberührt erhalten, damit kein Set verloren gehen kann.
+   - **Nur WAV behalten:**
+     - Bricht den Export ab und behält die unkomprimierte Original-WAV-Aufnahme ohne Neukodierung.
 
 ---
 
-## 5. Automatische Tracklisten & CUE-Sheet
+## 5. Automatische Tracklisten & 5-Minuten-Deduplizierung
 
-Das DJ Recording Studio verfügt über eine hochpräzise **80/50/10-Hörbarkeits-Erkennungs-Engine**:
+Das DJ Recording Studio verfügt über eine hochpräzise **80/50/10-Hörbarkeits-Engine** mit Duplikat-Schutz:
 
 1. **Hörbarkeitskriterien:**
-   - Wählen Sie in rekordbox die horizontale 2-Deck-Ansicht. Das Tool liest Titel, vorhandenen Interpreten und den laufenden Deck-Zeitgeber aus dieser Ansicht. Halten Sie das rekordbox-Fenster geöffnet.
    - Für einen Track muss die Wiedergabe laufen, der Kanal-Fader mindestens **80 %** erreichen und der Crossfader das Deck freigeben.
 2. **Bestätigungsfenster (10 Sekunden):**
-   - Bleibt der Track 10 Sekunden lang stabil hörbar, wird er automatisch als offizieller Track mit seinem exakten Einblend-Zeitstempel im Set registriert. Kurzes Vorhören oder Fader-Antesten wird verworfen.
-3. **Re-Transition-Schutz (15 Sekunden):**
+   - Bleibt der Track mindestens 10 Sekunden lang stabil hörbar, wird er automatisch als offizieller Track mit seinem exakten Einblend-Zeitstempel im Set registriert. Kurzes Antesten oder Fader-Zucken unter 10 Sekunden wird verworfen.
+3. **5-Minuten-Deduplizierungsregel (Prio 4):**
+   - Ein einmal bestätigter Track kann innerhalb von **300 Sekunden (5 Minuten)** nicht versehentlich als Duplikat neu hinzugefügt werden, selbst wenn zwischenzeitlich andere Tracks laufen oder der Fader mehrfach hochgezogen wird.
+   - Erst nach Ablauf der 5-Minuten-Sperrfrist kann derselbe Song regulär als neuer Track-Eintrag bestätigt werden.
+4. **Re-Transition-Schutz (15 Sekunden):**
    - Schnelle Cuts oder Scratches unter 15 Sekunden unterbrechen die Tracklist nicht.
-4. **CUE-Sheet & Tracklist-Export:**
-   - Zusammen mit der Audiodatei wird automatisch eine standardkonforme `.cue`-Datei erzeugt:
+5. **CUE-Sheet & Tracklist-Export (Prio 3):**
+   - Zusammen mit der Audiodatei wird automatisch eine standardkonforme `.cue`-Datei mit vollständigen Mix-Headern (PERFORMER, TITLE, REM GENRE, REM DATE) und Dateireferenz erzeugt:
      ```text
-     FILE "Live_Mix_Set.mp3" MP3
+     PERFORMER "DJ Antigravity"
+     TITLE "Friday Night Session"
+     REM GENRE "Techno"
+     REM DATE "2026-11-16"
+     FILE "DJ Antigravity - Friday Night Session.mp3" MP3
        TRACK 01 AUDIO
-         TITLE "gorgon city lick shot visualiser"
+         TITLE "Seven Cities"
+         PERFORMER "Solarstone"
          INDEX 01 00:00:00
        TRACK 02 AUDIO
-         TITLE "Dennis Cruz snatch"
+         TITLE "Strobe"
+         PERFORMER "deadmau5"
          INDEX 01 04:12:35
      ```
    - Kompatibel mit **Mixcloud**, **SoundCloud**, **YouTube Kapitelmarken**, **rekordbox** und **CUETools**.

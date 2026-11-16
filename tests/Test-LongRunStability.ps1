@@ -20,6 +20,7 @@ Write-Host "Ausgabeordner:      $out" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
 # 1. Initialize GUI in headless harness mode
+$env:DJSTUDIO_AUTO_EXPORT = '1'
 . (Join-Path $root 'src/Start-DjStudioGui.ps1') -OutputDirectory $out -InitializeOnly
 
 $selected = @($endpointCombo.Items | Where-Object { $_.Tag.Flow -eq 'Render' -and $_.Tag.Name -eq $RenderDevice })

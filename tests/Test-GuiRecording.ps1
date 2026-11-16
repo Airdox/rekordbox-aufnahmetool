@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $RenderDevice = 'Lautsprecher (Synaptics SmartAudio HD)',
@@ -8,7 +8,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+$env:DJSTUDIO_AUTO_EXPORT = '1'
 $out = Join-Path $root "artifacts/qa-gui/$([DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff'))"
+New-Item -ItemType Directory -Path $out -Force | Out-Null
 . (Join-Path $root 'src/Start-DjStudioGui.ps1') -OutputDirectory $out -InitializeOnly
 
 $selected = @($endpointCombo.Items | Where-Object { $_.Tag.Flow -eq 'Render' -and $_.Tag.Name -eq $RenderDevice })

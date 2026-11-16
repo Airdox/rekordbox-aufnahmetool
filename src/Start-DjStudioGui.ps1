@@ -77,7 +77,7 @@ function Load-AppSettings {
     if (Test-Path $settingsPath) {
         try {
             $json = Get-Content $settingsPath -Raw | ConvertFrom-Json
-            if ($json.OutputDirectory) {
+            if ($json.OutputDirectory -and -not $PSBoundParameters.ContainsKey('OutputDirectory')) {
                 $savedPath = $json.OutputDirectory
                 $driveRoot = [System.IO.Path]::GetPathRoot($savedPath)
                 if ([System.IO.Directory]::Exists($driveRoot)) {
@@ -412,6 +412,12 @@ function Show-MetadataExportDialog {
         $dialog.Close()
     })
 
+    # Headless test runner mode: auto-save without blocking on modal dialog
+    if ($script:AutoSaveOnStop -or $env:DJSTUDIO_AUTO_EXPORT -eq '1') {
+        $saveBtn.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent, $saveBtn))
+        return $script:dialogExportOptions
+    }
+
     [void]$dialog.ShowDialog()
     return $script:dialogExportOptions
 }
@@ -503,10 +509,7 @@ $stopButton.Add_Click({
         if ($null -ne $exportOpts) {
             # User clicked "Speichern & Exportieren"
             $statusMsgText.Text = "⏳ Exportiere Mix nach $($exportOpts.TargetFormat.ToUpper()) & erstelle Begleitdateien..."
-            $script:stopTask = [System.Threading.Tasks.Task]::Run({
-                $report = $session.ExportRecording($exportOpts)
-                return [DjStudio.Core.Session.SessionCompletedEventArgs]::new($report, $exportOpts.Tracklist.Count)
-            })
+            $script:stopTask = $session.ExportRecordingAsync($exportOpts)
         }
         else {
             # User clicked "Nur WAV behalten"

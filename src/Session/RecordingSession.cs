@@ -345,6 +345,15 @@ namespace DjStudio.Core.Session
             return ExportPipeline.Execute(tempWavPath, opts);
         }
 
+        public Task<SessionCompletedEventArgs> ExportRecordingAsync(ExportOptions options)
+        {
+            return Task.Run(() =>
+            {
+                var report = ExportRecording(options);
+                return new SessionCompletedEventArgs(report, options?.Tracklist?.Count ?? 0);
+            });
+        }
+
         private SessionCompletedEventArgs FinishRecording()
         {
             var finalized = FinalizeRecording();
