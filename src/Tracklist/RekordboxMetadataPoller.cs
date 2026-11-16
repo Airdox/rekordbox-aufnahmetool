@@ -73,6 +73,15 @@ namespace DjStudio.Core.Tracklist
                             var deck = decks[i];
                             string title = deck.Title.Current.Name;
                             string artist = deck.Artist.Current.Name;
+                            if (string.IsNullOrWhiteSpace(artist) && !string.IsNullOrWhiteSpace(title))
+                            {
+                                var splitMatch = Regex.Match(title, @"^(.+?)(?:\s{2,}|\s+-\s+)(.+)$");
+                                if (splitMatch.Success)
+                                {
+                                    artist = splitMatch.Groups[1].Value.Trim();
+                                    title = splitMatch.Groups[2].Value.Trim();
+                                }
+                            }
                             var position = RekordboxDeckLayout.ReadPosition(deck.Seconds.Current.Name, deck.Tenths.Current.Name);
                             bool sameTrack = title == deck.PreviousTitle && artist == deck.PreviousArtist;
                             if (!sameTrack) deck.LastProgress = 0;
@@ -118,17 +127,52 @@ namespace DjStudio.Core.Tracklist
             }
         }
 
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
         private static IntPtr FindRekordboxWindow()
         {
+            var pids = new HashSet<uint>();
             foreach (var process in Process.GetProcessesByName("rekordbox"))
             {
-                using (process)
-                {
-                    if (process.MainWindowTitle.StartsWith("rekordbox", StringComparison.OrdinalIgnoreCase))
-                        return process.MainWindowHandle;
-                }
+                pids.Add((uint)process.Id);
+                process.Dispose();
             }
-            return IntPtr.Zero;
+            if (pids.Count == 0) return IntPtr.Zero;
+
+            IntPtr found = IntPtr.Zero;
+            var sb = new System.Text.StringBuilder(256);
+            EnumWindows((hWnd, lParam) =>
+            {
+                if (IsWindowVisible(hWnd))
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(hWnd, out pid);
+                    if (pids.Contains(pid))
+                    {
+                        sb.Clear();
+                        GetWindowText(hWnd, sb, 256);
+                        if (sb.ToString().StartsWith("rekordbox", StringComparison.OrdinalIgnoreCase))
+                        {
+                            found = hWnd;
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            return found;
         }
 
         private static void Discover(IntPtr handle, List<DeckControls> decks, out AutomationElement crossfader)

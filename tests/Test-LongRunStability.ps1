@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $RenderDevice = 'Lautsprecher (Synaptics SmartAudio HD)',
@@ -13,7 +13,8 @@ $out = Join-Path $root "artifacts/qa-gui/stability-$timestamp"
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "DJ RECORDING STUDIO · 3-MINUTEN STABILITÄTSTEST" -ForegroundColor Cyan
+Write-Host "SYNTHETISCHER INTEGRATIONSTEST · 3-MINUTEN STABILITÄT" -ForegroundColor Cyan
+Write-Host "(Simulierter Loopback-Testton & FSM-Deckwechsel, keine reale DDJ-FLX4-Hardwareabnahme)" -ForegroundColor Gray
 Write-Host "Ziel-Aufnahmedauer: $TargetDurationSeconds Sekunden" -ForegroundColor Cyan
 Write-Host "Ausgabeordner:      $out" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
@@ -204,7 +205,7 @@ if ($actualChannels -ne 2) {
 if ($LASTEXITCODE -ne 0) {
     throw "WAV-Datei weist Dekodierungsfehler auf (Exit Code: $LASTEXITCODE)!"
 }
-Write-Host "  [OK] WAV-Integritätsprüfung: Bitgenau und fehlerfrei dekodierbar (Exit Code 0)" -ForegroundColor Green
+Write-Host "  [OK] WAV-Integritätsprüfung: Vollständig und fehlerfrei dekodierbar (Exit Code 0)" -ForegroundColor Green
 
 # 3.3 Audio Signal Verification at multiple checkpoints across the 180+ seconds
 $testSeconds = @(10, 45, 90, 135, 175)
@@ -221,7 +222,7 @@ foreach ($sec in $testSeconds) {
     }
 }
 
-# 3.4 Tracklist & CUE-Sheet Validation
+# 3.4 Tracklist & CUE-Sheet Validation (Content, Order, and Timestamps)
 $cueFile = Get-ChildItem -LiteralPath $out -Filter '*.cue' | Select-Object -Last 1
 $txtFile = Get-ChildItem -LiteralPath $out -Filter '*_tracklist.txt' | Select-Object -Last 1
 
@@ -235,29 +236,56 @@ $txtContent = Get-Content -LiteralPath $txtFile.FullName -Raw
 Write-Host "  [OK] CUE-Sheet generiert: $($cueFile.Name)" -ForegroundColor Green
 Write-Host "  [OK] Trackliste generiert: $($txtFile.Name)" -ForegroundColor Green
 
-if ($cueContent -notmatch 'Stabilitätstrack 1 \(Alpha\)' -or $cueContent -notmatch 'Stabilitätstrack 2 \(Beta\)') {
-    throw "CUE-Sheet enthält nicht beide erwarteten Tracks!"
+# Strict validation: Check track order, titles, and timestamp index
+$cueMatches = [regex]::Matches($cueContent, 'TRACK\s+(\d+)\s+AUDIO[\s\S]*?TITLE\s+"([^"]+)"[\s\S]*?INDEX\s+01\s+(\d{2}:\d{2}:\d{2})')
+if ($cueMatches.Count -lt 2) {
+    throw "CUE-Sheet enthält weniger als 2 strukturierte Tracks mit INDEX 01! Gefunden: $($cueMatches.Count)"
 }
-Write-Host "  [OK] Beide Tracks (Deck 1 und Deck 2 mit Wechsel bei ~90s) im CUE-Sheet nachgewiesen" -ForegroundColor Green
+$track1Title = $cueMatches[0].Groups[2].Value
+$track1Index = $cueMatches[0].Groups[3].Value
+$track2Title = $cueMatches[1].Groups[2].Value
+$track2Index = $cueMatches[1].Groups[3].Value
 
-# 3.5 Telemetry & Memory Summary
+if ($track1Title -notmatch 'Alpha' -or $track2Title -notmatch 'Beta') {
+    throw "CUE-Sheet Tracks nicht in erwarteter Reihenfolge (Alpha vor Beta): '$track1Title' -> '$track2Title'"
+}
+Write-Host "  [OK] CUE-Sheet Reihenfolge & Zeitstempel verifiziert: 1. '$track1Title' bei $track1Index | 2. '$track2Title' bei $track2Index" -ForegroundColor Green
+
+if ($txtContent -notmatch 'Alpha' -or $txtContent -notmatch 'Beta') {
+    throw "Text-Trackliste enthält nicht beide Tracks!"
+}
+Write-Host "  [OK] Text-Trackliste vollständig validiert" -ForegroundColor Green
+
+# 3.5 Header Checkpoint Verification
+$wavCheckpoints = ($script:telemetry | Where-Object { $_.TempWavBytes -gt 0 }).Count
+if ($wavCheckpoints -lt 10) {
+    throw "Zu wenige WAV-Header/Temp-Dateizuwachs-Checkpoints erfasst: $wavCheckpoints"
+}
+Write-Host "  [OK] WAV-Header/Tempfile-Fortschritt an $wavCheckpoints Checkpoints kontinuierlich nachgewiesen" -ForegroundColor Green
+
+# 3.6 Telemetry & Memory Summary
 $startMem = $script:telemetry[0].MemoryMB
 $endMem = $script:telemetry[-1].MemoryMB
 $maxMem = ($script:telemetry | Measure-Object -Property MemoryMB -Maximum).Maximum
 $totalDrops = $script:telemetry[-1].Drops
 $maxBuf = ($script:telemetry | Measure-Object -Property BufferPct -Maximum).Maximum
 
+# Enforce zero drops acceptance criterion
+if ($totalDrops -gt 0) {
+    throw "Test FEHLGESCHLAGEN: $totalDrops Audio-Drops aufgetreten! Akzeptanzkriterium: 0 Drops."
+}
+
 Write-Host ""
-Write-Host "TELEMETRIE-ZUSAMMENFASSUNG:" -ForegroundColor Cyan
+Write-Host "TELEMETRIE-ZUSAMMENFASSUNG (Synthetischer Integrationstest):" -ForegroundColor Cyan
 Write-Host "  - Gesamtdauer:     $([Math]::Round($actualDuration, 2)) Sekunden" -ForegroundColor White
-Write-Host "  - Audio-Drops:     $totalDrops" -ForegroundColor White
+Write-Host "  - Audio-Drops:     $totalDrops (Akzeptanzkriterium 0 Drops erfüllt)" -ForegroundColor White
 Write-Host "  - Max Puffer-Last: $maxBuf %" -ForegroundColor White
-Write-Host "  - Start-RAM:       $startMem MB" -ForegroundColor White
-Write-Host "  - End-RAM:         $endMem MB" -ForegroundColor White
-Write-Host "  - Max-RAM:         $maxMem MB (kein Leak nachweisbar)" -ForegroundColor White
+Write-Host "  - RAM-Verlauf:     Start: $startMem MB -> Peak: $maxMem MB -> Ende: $endMem MB (Delta: $([Math]::Round($endMem - $startMem, 2)) MB)" -ForegroundColor White
 
 $report = [PSCustomObject]@{
     TestName               = '3-Minuten-Stabilitätstest'
+    TestClassification     = 'Synthetischer Integrationstest (Loopback + FSM-Simulation)'
+    HardwareVerified       = $false
     Timestamp              = $timestamp
     TargetDurationSeconds  = $TargetDurationSeconds
     ActualDurationSeconds  = $actualDuration
@@ -282,5 +310,5 @@ $report | ConvertTo-Json -Depth 4 | Set-Content -Path $reportPath -Encoding UTF8
 Write-Host "  -> Bericht gespeichert unter: $reportPath" -ForegroundColor Gray
 Write-Host ""
 Write-Host "==================================================" -ForegroundColor Green
-Write-Host "3-MINUTEN STABILITÄTSTEST ERFOLGREICH BESTANDEN!" -ForegroundColor Green
+Write-Host "SYNTHETISCHER 3-MINUTEN INTEGRATIONSTEST BESTANDEN!" -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Green
