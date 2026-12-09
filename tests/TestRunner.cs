@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using DjStudio.Core.Audio;
@@ -38,6 +39,8 @@ namespace DjStudio.Tests
             RunTest("Tracklist: 5-Minute Duplicate Suppression and Cooldown Expiry (Prio 4)", TestDuplicateTrackSuppression);
             RunTest("Audio: ITU-R BS.1770 True Peak 4x Oversampling & Waveform History (Prio 5)", TestTruePeakAndWaveformHistory);
             RunTest("Export: CUE Sheet Cumulative Minutes > 60min & Track Formatting", TestLongTrackCueSheet);
+            RunTest("Export: Codec-Specific Integrity & Duration Asymmetry Validation", TestExportValidatorIntegrity);
+            RunTest("Export: Protection of Source WAV for WAV Target and Failure Scenarios", TestExportPipelineSourceWavProtection);
 
             Console.WriteLine("--------------------------------------------------");
             Console.WriteLine($"RESULTS: {passed} passed, {failed} failed. Total: {passed + failed}");
@@ -691,6 +694,115 @@ namespace DjStudio.Tests
                 string txtContent = File.ReadAllText(txtPath);
                 Assert(txtContent.Contains("[01:15:30]"), "TrackEntry.ToString() must format > 60m as hh:mm:ss, e.g. [01:15:30]");
                 Assert(txtContent.Contains("Kommentar: Tested for cumulative minutes"), "Tracklist text must contain Kommentar header");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+            }
+        }
+
+        private static void TestExportValidatorIntegrity()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), $"validator_test_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpDir);
+            try
+            {
+                // 1. Test Truncation Detection: Generate 1.80s MP3 when 2.0s expected (200ms missing)
+                string truncMp3 = Path.Combine(tmpDir, "trunc.mp3");
+                var psiTrunc = new ProcessStartInfo
+                {
+                    FileName = "ffmpeg",
+                    Arguments = $"-v error -y -f lavfi -i \"sine=f=440:r=48000:d=1.80\" -c:a libmp3lame -b:a 192k \"{truncMp3}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psiTrunc)) p.WaitForExit();
+
+                var valTrunc = ExportValidator.Validate(truncMp3, "mp3", 2.0, 48000);
+                Assert(!valTrunc.IsValid, "Validator must reject truncated MP3 that is shorter than expected duration!");
+                Assert(valTrunc.ErrorMessage.Contains("truncated"), $"Error message must state truncation: {valTrunc.ErrorMessage}");
+
+                // 2. Test Normal LAME Padding: Generate 2.0s MP3 when 2.0s expected (padding is ~24ms)
+                string normMp3 = Path.Combine(tmpDir, "norm.mp3");
+                var psiNorm = new ProcessStartInfo
+                {
+                    FileName = "ffmpeg",
+                    Arguments = $"-v error -y -f lavfi -i \"sine=f=440:r=48000:d=2.0\" -c:a libmp3lame -b:a 192k \"{normMp3}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psiNorm)) p.WaitForExit();
+
+                var valNorm = ExportValidator.Validate(normMp3, "mp3", 2.0, 48000);
+                Assert(valNorm.IsValid, $"Validator must accept valid MP3 with normal LAME padding: {valNorm.ErrorMessage}");
+
+                // 3. Test Excessive Padding / Elongation: Generate 2.30s MP3 when 2.0s expected (+300ms)
+                string longMp3 = Path.Combine(tmpDir, "long.mp3");
+                var psiLong = new ProcessStartInfo
+                {
+                    FileName = "ffmpeg",
+                    Arguments = $"-v error -y -f lavfi -i \"sine=f=440:r=48000:d=2.30\" -c:a libmp3lame -b:a 192k \"{longMp3}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psiLong)) p.WaitForExit();
+
+                var valLong = ExportValidator.Validate(longMp3, "mp3", 2.0, 48000);
+                Assert(!valLong.IsValid, "Validator must reject MP3 exceeding allowed encoder padding ceiling!");
+
+                // 4. Test Lossless Sample-Exact Rule for WAV
+                string exactWav = Path.Combine(tmpDir, "exact.wav");
+                var psiWav = new ProcessStartInfo
+                {
+                    FileName = "ffmpeg",
+                    Arguments = $"-v error -y -f lavfi -i \"sine=f=440:r=48000:d=2.0\" -c:a pcm_s16le \"{exactWav}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psiWav)) p.WaitForExit();
+
+                var valWavPass = ExportValidator.Validate(exactWav, "wav", 2.0, 48000);
+                Assert(valWavPass.IsValid, $"WAV validation must succeed for exact match: {valWavPass.ErrorMessage}");
+
+                var valWavFail = ExportValidator.Validate(exactWav, "wav", 2.05, 48000);
+                Assert(!valWavFail.IsValid, "WAV validation must fail if lossless duration deviates by > 10ms!");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+            }
+        }
+
+        private static void TestExportPipelineSourceWavProtection()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), $"source_prot_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpDir);
+            try
+            {
+                // 1. Generate synthetic source WAV
+                string srcWav = Path.Combine(tmpDir, "ClubSet_Master.wav");
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "ffmpeg",
+                    Arguments = $"-v error -y -f lavfi -i \"sine=f=440:r=48000:d=1.5\" -c:a pcm_s16le \"{srcWav}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psi)) p.WaitForExit();
+
+                // 2. Export with TargetFormat = "wav" and PreserveSourceWav = false
+                var optsWav = new ExportOptions
+                {
+                    TargetFormat = "wav",
+                    OutputDirectory = tmpDir,
+                    OutputBaseName = "ClubSet_Master",
+                    PreserveSourceWav = false // even if false, target is WAV -> MUST NEVER DELETE SOURCE!
+                };
+
+                var report = ExportPipeline.Execute(srcWav, optsWav);
+                Assert(report.Succeeded, $"WAV export should succeed: {report.ErrorMessage}");
+                Assert(File.Exists(srcWav), "Source WAV must NEVER be deleted when target format is WAV!");
+                Assert(File.Exists(report.FinalAudioPath), "Published target WAV must exist!");
             }
             finally
             {

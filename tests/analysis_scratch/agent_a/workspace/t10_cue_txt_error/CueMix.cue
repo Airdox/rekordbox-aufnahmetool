@@ -1,0 +1,9 @@
+﻿FILE "CueMix.mp3" MP3
+  TRACK 01 AUDIO
+    TITLE "Track 1"
+    PERFORMER "Artist 1"
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    TITLE "Track 2"
+    PERFORMER "Artist 2"
+    INDEX 01 00:01:37

@@ -106,15 +106,43 @@ namespace DjStudio.Core.Export
                     FileName = "ffmpeg",
                     Arguments = encoderArgs,
                     UseShellExecute = false,
-                    RedirectStandardOutput = true,
+                    RedirectStandardOutput = false,
                     RedirectStandardError = true,
                     CreateNoWindow = true
                 };
 
                 using (var process = Process.Start(psi))
                 {
-                    string stderr = process.StandardError.ReadToEnd();
-                    process.WaitForExit(60000);
+                    var stderrBuilder = new StringBuilder();
+                    process.ErrorDataReceived += (s, e) =>
+                    {
+                        if (e.Data != null)
+                        {
+                            stderrBuilder.AppendLine(e.Data);
+                        }
+                    };
+                    process.BeginErrorReadLine();
+
+                    // Dynamic timeout: minimum 120s, plus 250ms per second of source audio
+                    int timeoutMs = Math.Max(120000, (int)(sourceDuration * 250));
+                    bool exited = process.WaitForExit(timeoutMs);
+
+                    if (!exited)
+                    {
+                        try
+                        {
+                            process.Kill(entireProcessTree: true);
+                        }
+                        catch { }
+
+                        report.ErrorMessage = $"FFmpeg encoding timed out after {timeoutMs / 1000}s and process was terminated.";
+                        TryDeleteFile(stagingPath);
+                        return report; // Source WAV remains safe!
+                    }
+
+                    // Ensure error stream reading has completed
+                    process.WaitForExit();
+                    string stderr = stderrBuilder.ToString();
 
                     if (process.ExitCode != 0 || !File.Exists(stagingPath))
                     {
@@ -136,6 +164,13 @@ namespace DjStudio.Core.Export
                 // Step 3: Atomic Publish
                 AtomicPublisher.Publish(stagingPath, finalPath);
 
+                // Step 3b: Verify published destination file
+                if (!File.Exists(finalPath) || new FileInfo(finalPath).Length == 0)
+                {
+                    report.ErrorMessage = $"Published file does not exist or is empty at {finalPath}";
+                    return report;
+                }
+
                 // Step 4: Write Tracklist and CUE Sheet if tracks present
                 if (options.Tracklist != null && options.Tracklist.Count > 0)
                 {
@@ -148,15 +183,20 @@ namespace DjStudio.Core.Export
                     report.TracklistTextPath = txtPath;
                 }
 
-                // Step 5: Safe Cleanup - enforce the one final audio file rule!
-                // Only delete sourceWavPath after verified publication of finalPath.
+                // Step 5: Safe Cleanup - enforce absolute protection of source files!
+                // Rules for deleting source WAV:
+                // 1. User did NOT set PreserveSourceWav.
+                // 2. Target format is NOT WAV (if TargetFormat is WAV, source WAV must NEVER be deleted).
+                // 3. Source file actually exists and is NOT path-identical to finalPath.
+                // 4. Final output file exists, is non-empty, and was validated.
                 if (!options.PreserveSourceWav && File.Exists(sourceWavPath))
                 {
-                    if (!string.Equals(Path.GetFullPath(sourceWavPath), Path.GetFullPath(finalPath), StringComparison.OrdinalIgnoreCase))
+                    bool isTargetWav = string.Equals(ext, "wav", StringComparison.OrdinalIgnoreCase);
+                    if (!isTargetWav)
                     {
-                        // Safety guard against collision trap: do not delete an existing non-temp WAV if target is also WAV and collided
-                        bool isWavToWavCollision = ext == "wav" && !Path.GetFileName(sourceWavPath).Contains("_temp") && targetFileName != $"{baseName}.{ext}";
-                        if (!isWavToWavCollision)
+                        string fullSource = Path.GetFullPath(sourceWavPath);
+                        string fullFinal = Path.GetFullPath(finalPath);
+                        if (!string.Equals(fullSource, fullFinal, StringComparison.OrdinalIgnoreCase))
                         {
                             TryDeleteFile(sourceWavPath);
                         }
@@ -186,13 +226,21 @@ namespace DjStudio.Core.Export
             try
             {
                 var dirInfo = new DirectoryInfo(directory);
+                var cutoff = DateTime.UtcNow - TimeSpan.FromHours(1);
+
                 foreach (var file in dirInfo.EnumerateFiles(".tmp_*"))
                 {
-                    TryDeleteFile(file.FullName);
+                    if (file.LastWriteTimeUtc < cutoff)
+                    {
+                        TryDeleteFile(file.FullName);
+                    }
                 }
                 foreach (var file in dirInfo.EnumerateFiles("*.partial"))
                 {
-                    TryDeleteFile(file.FullName);
+                    if (file.LastWriteTimeUtc < cutoff)
+                    {
+                        TryDeleteFile(file.FullName);
+                    }
                 }
             }
             catch

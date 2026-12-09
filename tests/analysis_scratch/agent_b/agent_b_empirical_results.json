@@ -1,0 +1,146 @@
+[
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.1_NormalCompletion",
+    "Status": "PASS",
+    "Details": "Duration: 3453ms, File: part1_normal_out.mp3, Error: "
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.2_EncoderFailure",
+    "Status": "PASS",
+    "Details": "PID: 16280, ExitCode: -1129203192, Stderr: [aost#0:0 @ 00000296180758c0] Unknown encoder 'non_existent_codec' [aost#0:0 @ 00000296180758c0] Error selecting an encoder Error opening output file E:\\rekordbox aufnahmetool\\tests\\analysis_scratch\\agent_b\\harness_workspace\\part1_fail.mp3. Error opening output files: Encoder not found"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.3_HungProcessTreeKill",
+    "Status": "PASS",
+    "Details": "RootPID: 17784, ExitedImmediately: True, WaitForExit(3s): True, KillElapsed: 357ms"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.4_KillWithoutWaitForExitRace",
+    "Status": "OBSERVED",
+    "Details": "Iterations: 10, Immediate File.Delete IOException/SharingViolations: 0 of 10. (Demonstrates race when WaitForExit is omitted after Kill)"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.5_TimeoutCalc_10s",
+    "Status": "AUDITED",
+    "Details": "SourceDuration: 10s (00:00:10), Timeout: 120s (00:02:00), RealTimeRatio: 1.200,0 %"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.5_TimeoutCalc_60s",
+    "Status": "AUDITED",
+    "Details": "SourceDuration: 60s (00:01:00), Timeout: 120s (00:02:00), RealTimeRatio: 200,0 %"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.5_TimeoutCalc_480s",
+    "Status": "AUDITED",
+    "Details": "SourceDuration: 480s (00:08:00), Timeout: 120s (00:02:00), RealTimeRatio: 25,0 %"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.5_TimeoutCalc_1800s",
+    "Status": "AUDITED",
+    "Details": "SourceDuration: 1800s (00:30:00), Timeout: 450s (00:07:30), RealTimeRatio: 25,0 %"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.5_TimeoutCalc_3600s",
+    "Status": "AUDITED",
+    "Details": "SourceDuration: 3600s (01:00:00), Timeout: 900s (00:15:00), RealTimeRatio: 25,0 %"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.5_TimeoutCalc_10800s",
+    "Status": "AUDITED",
+    "Details": "SourceDuration: 10800s (03:00:00), Timeout: 2700s (00:45:00), RealTimeRatio: 25,0 %"
+  },
+  {
+    "Area": "FFmpeg_Lifecycle",
+    "TestName": "1.6_ConcurrentReExportCollision",
+    "Status": "AUDITED",
+    "Details": "TaskA Succeeded: True (File: part1_shared_mix.mp3), TaskB Succeeded: False (File: , Error: Source WAV header corrupted: The process cannot access the file 'E:\\rekordbox aufnahmetool\\tests\\analysis_scratch\\agent_b\\harness_workspace\\part1_shared.wav' because it is being used by another process.), SourceWavPreserved: False"
+  },
+  {
+    "Area": "WAV_Limits",
+    "TestName": "2.1_ExactFormatMetrics",
+    "Status": "VERIFIED",
+    "Details": "SampleRate: 48000Hz, Channels: 2, Bits: 32-bit Float, FrameSize: 8B, ByteRate: 384000 B/s (384.000 B/s). 4 GiB Time: 11184,81s = 3h 06m 24.810s (3h 06m 24.81s)"
+  },
+  {
+    "Area": "WAV_Limits",
+    "TestName": "2.2_RiffHeaderClamping",
+    "Status": "VERIFIED",
+    "Details": "ActualFileLength: 4294975340 bytes, Header RIFF Size: 0xFFFFFFFF (4294967295), Header Data Size: 0xFFFFFFFF (4294967295). Both are clamped to uint.MaxValue (4.294.967.295)."
+  },
+  {
+    "Area": "WAV_Limits",
+    "TestName": "2.3_WavRecoveryOn4GB",
+    "Status": "AUDITED",
+    "Details": "Recovery Succeeded: True, HeaderRepaired: True, RecoveredFrames: 536871912, RecoveredDuration: 11184,83s (03:06:24.8315000), Error: . Note: WavRecovery clamps data size to uint.MaxValue, thus truncating all audio beyond 3h 06m 24.81s!"
+  },
+  {
+    "Area": "WAV_Limits",
+    "TestName": "2.4_Rf64SupportCheck",
+    "Status": "UNSUPPORTED",
+    "Details": "RF64 Repair Result: Succeeded=False, Error='Not a valid RIFF/WAVE file.'. Confirms NO RF64 support in WavRecovery or ResilientWavWriter!"
+  },
+  {
+    "Area": "WAV_Limits",
+    "TestName": "2.5_DiskSpaceExhaustionCrashRisk",
+    "Status": "AUDITED",
+    "Details": "RecordingSession.DiskWriterLoop has NO try-catch around wavWriter.WritePacket/Checkpoint. Disk full error: 'Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung. (Disk Full)'. An unhandled IOException on Session_Disk_Writer thread crashes or terminates writer unhandled."
+  },
+  {
+    "Area": "Recovery_Persistence",
+    "TestName": "3.1_PreExportDiskAudit",
+    "Status": "VERIFIED",
+    "Details": "Files on disk for metadata/journal/cues: 0. Exactly 0 bytes of journal, manifest, or CUE exist on disk during active recording!"
+  },
+  {
+    "Area": "Transitions",
+    "TestName": "T1_IdleToStart",
+    "Status": "SIMULATED",
+    "Details": "Crash at T1: No audio written, no files created. WAV: None. Tracklist: 0% lost (none started). Clean recovery."
+  },
+  {
+    "Area": "Transitions",
+    "TestName": "T2_ActiveRecordingPreCheckpoint",
+    "Status": "AUDITED",
+    "Details": "WAV Succeeded: True, RecoveredDuration: 2,00s, HeaderRepaired: False. Tracklist/Cues: 100% LOST IN RAM. Disk files: 1 (WAV only, 0 bytes journal)."
+  },
+  {
+    "Area": "Transitions",
+    "TestName": "T3_ActiveWithConfirmedTracks",
+    "Status": "CRITICAL_GAP",
+    "Details": "RAM Tracks: 3 tracks confirmed. WAV Recovery: Succeeded=True, Duration=120s. Disk Cue/Journal: Found=False. TRACKLIST/CUES ARE 100% LOST UPON CRASH!"
+  },
+  {
+    "Area": "Transitions",
+    "TestName": "T4_PostFinalizePreDialog",
+    "Status": "AUDITED",
+    "Details": "WAV: Fully intact (60s). Tracklist/Cues: Kept in memory ($script:lastFinalizedSession), NOT on disk. If app closes/crashes, all tracklist/cues are LOST."
+  },
+  {
+    "Area": "Transitions",
+    "TestName": "T5_InMetadataDialog",
+    "Status": "AUDITED",
+    "Details": "WAV: Safe on disk. User input (Title, Artist, Album) exists only in UI controls. Crash here loses all tags and tracklist; WAV is preserved."
+  },
+  {
+    "Area": "Transitions",
+    "TestName": "T6_MidExportEncoding",
+    "Status": "AUDITED",
+    "Details": "Source WAV intact: True. Staging file: True. CUE/TXT written: NO. Tracklist lost: YES."
+  },
+  {
+    "Area": "Transitions",
+    "TestName": "T7_PostPublishCleanup",
+    "Status": "AUDITED",
+    "Details": "After Step 3 AtomicPublisher moves staged file to destination: Step 4 writes CUE & TXT. Step 5 deletes source WAV (if PreserveSourceWav=false). Crash between Step 3 and 4 leaves audio file without CUE/TXT, but audio is safe."
+  }
+]
