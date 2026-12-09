@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = './artifacts/recordings',
@@ -31,6 +31,9 @@ $session.UpdateRekordboxDecks($null)
 $endpointCombo = $window.FindName("EndpointComboBox")
 $muteOutputBox = $window.FindName("MuteOutputCheckBox")
 $formatCombo = $window.FindName("FormatComboBox")
+$limiterCheckBox = $window.FindName("LimiterCheckBox")
+$limiterStatusBadge = $window.FindName("LimiterStatusBadge")
+$limiterStatusText = $window.FindName("LimiterStatusText")
 $recordButton = $window.FindName("RecordButton")
 $pauseButton = $window.FindName("PauseButton")
 $stopButton = $window.FindName("StopButton")
@@ -65,6 +68,81 @@ $zoom60sBtn = $window.FindName("Zoom60sButton")
 $zoom3mBtn  = $window.FindName("Zoom3mButton")
 $zoomAllBtn = $window.FindName("ZoomAllButton")
 
+function Fit-WindowToWorkArea {
+    param([System.Windows.Window] $win)
+    if ($null -eq $win) { return }
+
+    $workArea = [System.Windows.SystemParameters]::WorkArea
+    $maxMinW = [Math]::Max(0.0, $workArea.Width - 16.0)
+    $maxMinH = [Math]::Max(0.0, $workArea.Height - 16.0)
+    if ($win.MinWidth -gt $maxMinW) { $win.MinWidth = $maxMinW }
+    if ($win.MinHeight -gt $maxMinH) { $win.MinHeight = $maxMinH }
+
+    $maxW = [Math]::Max(0.0, $workArea.Width - 24.0)
+    $maxH = [Math]::Max(0.0, $workArea.Height - 24.0)
+    if (-not [double]::IsNaN($win.Width) -and $win.Width -gt $maxW) {
+        if ($win.MinWidth -gt $maxW) { $win.MinWidth = $maxW }
+        $win.Width = $maxW
+    }
+    if (-not [double]::IsNaN($win.Height) -and $win.Height -gt $maxH) {
+        if ($win.MinHeight -gt $maxH) { $win.MinHeight = $maxH }
+        $win.Height = $maxH
+    }
+
+    $win.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+    $w = if (-not [double]::IsNaN($win.Width) -and $win.Width -gt 0) { $win.Width } elseif ($win.ActualWidth -gt 0) { $win.ActualWidth } else { 800.0 }
+    $h = if (-not [double]::IsNaN($win.Height) -and $win.Height -gt 0) { $win.Height } elseif ($win.ActualHeight -gt 0) { $win.ActualHeight } else { 600.0 }
+
+    $left = $workArea.Left + (($workArea.Width - $w) / 2.0)
+    $top  = $workArea.Top + (($workArea.Height - $h) / 2.0)
+    $maxLeft = $workArea.Right - $w
+    $maxTop  = $workArea.Bottom - $h
+
+    if ($left -gt $maxLeft) { $left = $maxLeft }
+    if ($top  -gt $maxTop)  { $top  = $maxTop }
+    if ($left -lt $workArea.Left) { $left = $workArea.Left }
+    if ($top  -lt $workArea.Top)  { $top  = $workArea.Top }
+
+    $win.Left = $left
+    $win.Top  = $top
+}
+
+function New-FrozenBrush {
+    param([byte]$a, [byte]$r, [byte]$g, [byte]$b)
+    $brush = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb($a, $r, $g, $b))
+    $brush.Freeze()
+    return $brush
+}
+
+# Cached frozen brushes and font family (zero per-tick allocations)
+$script:brushComboBg        = New-FrozenBrush 255 39  39  42   # #27272A
+$script:brushComboFg        = New-FrozenBrush 255 244 244 245  # #F4F4F5
+$script:brushZoomActiveBg   = New-FrozenBrush 255 14  116 144  # #0E7490
+$script:brushZoomActiveFg   = New-FrozenBrush 255 255 255 255  # #FFFFFF
+$script:brushZoomNormalBg   = New-FrozenBrush 255 39  39  42   # #27272A
+$script:brushZoomNormalFg   = New-FrozenBrush 255 228 228 231  # #E4E4E7
+$script:brushRulerTick      = New-FrozenBrush 120 161 161 170
+$script:brushRulerText      = New-FrozenBrush 255 161 161 170
+$script:rulerFontFamily     = [System.Windows.Media.FontFamily]::new("Consolas, Segoe UI")
+$script:brushGridCeil       = New-FrozenBrush 140 239 68  68
+$script:brushGrid3dB        = New-FrozenBrush 60  245 158 11
+$script:brushGrid6dB        = New-FrozenBrush 60  59  130 246
+$script:brushGridCenter     = New-FrozenBrush 100 255 255 255
+$script:brushWavePeakL      = New-FrozenBrush 180 8   145 178  # #0891B2 alpha 180
+$script:brushWaveRmsL       = New-FrozenBrush 255 34  211 238  # #22D3EE
+$script:brushWavePeakR      = New-FrozenBrush 180 5   150 105  # #059669 alpha 180
+$script:brushWaveRmsR       = New-FrozenBrush 255 52  211 153  # #34D399
+$script:brushWaveClip       = New-FrozenBrush 255 239 68  68   # #EF4444
+$script:brushLimOffBg       = New-FrozenBrush 255 27  27  31   # #1B1B1F
+$script:brushLimOffBorder   = New-FrozenBrush 255 39  39  42   # #27272A
+$script:brushLimOffText     = New-FrozenBrush 255 156 163 175  # #9CA3AF
+$script:brushLimGrBg        = New-FrozenBrush 255 120 53  15   # #78350F
+$script:brushLimGrBorder    = New-FrozenBrush 255 245 158 11   # #F59E0B
+$script:brushLimGrText      = New-FrozenBrush 255 253 230 138  # #FDE68A
+$script:brushLimActBg       = New-FrozenBrush 255 30  41  59   # #1E293B
+$script:brushLimActBorder   = New-FrozenBrush 255 14  116 144  # #0E7490
+$script:brushLimActText     = New-FrozenBrush 255 56  189 248  # #38BDF8
+
 # ----------------------------------------------------
 # Settings Persistence (%APPDATA%\DJRecordingStudio\settings.json) - Prio 6
 # ----------------------------------------------------
@@ -80,6 +158,7 @@ function Load-AppSettings {
         DefaultGenre    = "Electronic"
         DefaultAlbum    = "Live Mixes"
         MuteOutput      = $false
+        LimiterEnabled  = $true
     }
 
     if (Test-Path $settingsPath) {
@@ -116,6 +195,7 @@ function Load-AppSettings {
             if ($json.DefaultGenre) { $settings.DefaultGenre = $json.DefaultGenre }
             if ($json.DefaultAlbum) { $settings.DefaultAlbum = $json.DefaultAlbum }
             if ($null -ne $json.MuteOutput) { $settings.MuteOutput = [bool]$json.MuteOutput }
+            if ($null -ne $json.LimiterEnabled) { $settings.LimiterEnabled = [bool]$json.LimiterEnabled }
         }
         catch {
             # Ignore load exceptions and proceed with defaults
@@ -163,8 +243,8 @@ foreach ($ep in $endpoints) {
     $flowLabel = if ($ep.Flow -eq 'Render') { 'Loopback' } else { 'Eingang' }
     $item.Content = "$($ep.Name) ($flowLabel)"
     $item.Tag = $ep
-    $item.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#27272A")
-    $item.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#F4F4F5")
+    $item.Background = $script:brushComboBg
+    $item.Foreground = $script:brushComboFg
     [void]$endpointCombo.Items.Add($item)
     if ($ep.Flow -eq 'Render' -and $ep.Name -match 'Synaptics') {
         $selectedIdx = $idx
@@ -192,8 +272,8 @@ function Update-MuteOutput {
         catch { $statusMsgText.Text = "Windows-Stummschaltung prüfen: $($_.Exception.GetBaseException().Message)" }
         finally { $script:mutedOutput = $null }
     }
-    $ep = $endpointCombo.SelectedItem.Tag
-    $muteOutputBox.IsEnabled = $ep.Flow -eq 'Render' -and $ep.Name -notmatch 'FLX4'
+    $ep = if ($endpointCombo.SelectedItem) { $endpointCombo.SelectedItem.Tag } else { $null }
+    $muteOutputBox.IsEnabled = $null -ne $ep -and $ep.Flow -eq 'Render' -and $ep.Name -notmatch 'FLX4'
     if ($muteOutputBox.IsEnabled -and $muteOutputBox.IsChecked) {
         try { $script:mutedOutput = [DjStudio.Core.Audio.WasapiCaptureEngine]::MuteLoopbackOutput($ep) }
         catch {
@@ -217,6 +297,56 @@ $endpointCombo.Add_SelectionChanged({
 Update-MuteOutput
 Start-LiveMonitoring
 
+$script:lastLimiterStateKey = ''
+function Update-LimiterStatusBadge {
+    if (-not $limiterStatusBadge -or -not $limiterStatusText) { return }
+
+    if (-not $session.LimiterEnabled) {
+        if ($script:lastLimiterStateKey -ne 'off') {
+            $script:lastLimiterStateKey = 'off'
+            $limiterStatusText.Text = "LIMITER: AUS"
+            $limiterStatusBadge.Background = $script:brushLimOffBg
+            $limiterStatusBadge.BorderBrush = $script:brushLimOffBorder
+            $limiterStatusText.Foreground = $script:brushLimOffText
+        }
+    }
+    elseif ($session.IsLimiting -and $session.LimiterGainReductionDb -ge 0.1) {
+        $grStr = $session.LimiterGainReductionDb.ToString('F1')
+        $key = "gr:$grStr"
+        if ($script:lastLimiterStateKey -ne $key) {
+            $script:lastLimiterStateKey = $key
+            $limiterStatusText.Text = "LIMITER: -$grStr dB GR"
+            $limiterStatusBadge.Background = $script:brushLimGrBg
+            $limiterStatusBadge.BorderBrush = $script:brushLimGrBorder
+            $limiterStatusText.Foreground = $script:brushLimGrText
+        }
+    }
+    else {
+        if ($script:lastLimiterStateKey -ne 'active') {
+            $script:lastLimiterStateKey = 'active'
+            $limiterStatusText.Text = "LIMITER: AKTIV (-1.0 dBTP)"
+            $limiterStatusBadge.Background = $script:brushLimActBg
+            $limiterStatusBadge.BorderBrush = $script:brushLimActBorder
+            $limiterStatusText.Foreground = $script:brushLimActText
+        }
+    }
+}
+
+if ($limiterCheckBox) {
+    $limiterCheckBox.IsChecked = [bool]$script:appSettings.LimiterEnabled
+    $session.LimiterEnabled = [bool]$limiterCheckBox.IsChecked
+    $onLimiterToggled = {
+        $enabled = [bool]$limiterCheckBox.IsChecked
+        $session.LimiterEnabled = $enabled
+        $script:appSettings.LimiterEnabled = $enabled
+        Save-AppSettings $script:appSettings
+        Update-LimiterStatusBadge
+    }
+    $limiterCheckBox.Add_Checked($onLimiterToggled)
+    $limiterCheckBox.Add_Unchecked($onLimiterToggled)
+}
+Update-LimiterStatusBadge
+
 # ----------------------------------------------------
 # Zoom Controls & Waveform State (Phase 7)
 # ----------------------------------------------------
@@ -224,11 +354,6 @@ $script:currentZoomSeconds = 60.0
 $script:lastFinalizedSession = $null
 
 function Update-ZoomStyles {
-    $btnActiveBg = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#0E7490")
-    $btnActiveFg = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#FFFFFF")
-    $btnNormalBg = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#27272A")
-    $btnNormalFg = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#A1A1AA")
-
     $zoomMap = @(
         @{ Btn = $zoom15sBtn; Sec = 15.0 },
         @{ Btn = $zoom30sBtn; Sec = 30.0 },
@@ -239,12 +364,12 @@ function Update-ZoomStyles {
     foreach ($entry in $zoomMap) {
         if ($entry.Btn) {
             if ($script:currentZoomSeconds -eq $entry.Sec) {
-                $entry.Btn.Background = $btnActiveBg
-                $entry.Btn.Foreground = $btnActiveFg
+                $entry.Btn.Background = $script:brushZoomActiveBg
+                $entry.Btn.Foreground = $script:brushZoomActiveFg
             }
             else {
-                $entry.Btn.Background = $btnNormalBg
-                $entry.Btn.Foreground = $btnNormalFg
+                $entry.Btn.Background = $script:brushZoomNormalBg
+                $entry.Btn.Foreground = $script:brushZoomNormalFg
             }
         }
     }
@@ -323,8 +448,8 @@ function Show-RecordingResult {
     $recordButton.IsEnabled = $true
     $endpointCombo.IsEnabled = $true
     $formatCombo.IsEnabled = $true
-    $selected = $endpointCombo.SelectedItem.Tag
-    $muteOutputBox.IsEnabled = $selected.Flow -eq 'Render' -and $selected.Name -notmatch 'FLX4'
+    $selected = if ($endpointCombo.SelectedItem) { $endpointCombo.SelectedItem.Tag } else { $null }
+    $muteOutputBox.IsEnabled = $null -ne $selected -and $selected.Flow -eq 'Render' -and $selected.Name -notmatch 'FLX4'
     $pauseButton.Content = '❚❚ PAUSE'
     Start-LiveMonitoring
 
@@ -488,6 +613,7 @@ function Show-MetadataExportDialog {
         return $script:dialogExportOptions
     }
 
+    Fit-WindowToWorkArea $dialog
     [void]$dialog.ShowDialog()
     return $script:dialogExportOptions
 }
@@ -593,13 +719,89 @@ $stopButton.Add_Click({
             $recordButton.IsEnabled = $true
             $endpointCombo.IsEnabled = $true
             $formatCombo.IsEnabled = $true
-            $selected = $endpointCombo.SelectedItem.Tag
-            $muteOutputBox.IsEnabled = $selected.Flow -eq 'Render' -and $selected.Name -notmatch 'FLX4'
+            $selected = if ($endpointCombo.SelectedItem) { $endpointCombo.SelectedItem.Tag } else { $null }
+            $muteOutputBox.IsEnabled = $null -ne $selected -and $selected.Flow -eq 'Render' -and $selected.Name -notmatch 'FLX4'
             $pauseButton.Content = '❚❚ PAUSE'
         }
     })
 
 $script:clippingUntil = 0
+$script:lastRulerW = -1.0
+$script:lastRulerH = -1.0
+$script:lastRulerZoom = -1.0
+$script:lastRulerTotalSec = -1
+$script:lastGridW = -1.0
+$script:lastGridH = -1.0
+$script:lastWaveSlices = -1
+$script:lastWaveW = -1.0
+$script:lastWaveH = -1.0
+$script:lastWaveZoom = -1.0
+$script:waveformBuckets = $null
+$script:ptsPeakL = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
+$script:ptsPeakR = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
+$script:ptsRmsL  = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
+$script:ptsRmsR  = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
+
+if ($waveformCanvas) {
+    $script:waveCeilTop    = New-Object System.Windows.Shapes.Line
+    $script:waveCeilBottom = New-Object System.Windows.Shapes.Line
+    $script:waveLine3L     = New-Object System.Windows.Shapes.Line
+    $script:waveLine3R     = New-Object System.Windows.Shapes.Line
+    $script:waveLine6L     = New-Object System.Windows.Shapes.Line
+    $script:waveLine6R     = New-Object System.Windows.Shapes.Line
+    $script:waveCenterLine = New-Object System.Windows.Shapes.Line
+
+    $script:waveCeilTop.Stroke    = $script:brushGridCeil
+    $script:waveCeilBottom.Stroke = $script:brushGridCeil
+    $script:waveLine3L.Stroke     = $script:brushGrid3dB
+    $script:waveLine3R.Stroke     = $script:brushGrid3dB
+    $script:waveLine6L.Stroke     = $script:brushGrid6dB
+    $script:waveLine6R.Stroke     = $script:brushGrid6dB
+    $script:waveCenterLine.Stroke = $script:brushGridCenter
+
+    foreach ($ln in @($script:waveCeilTop, $script:waveCeilBottom, $script:waveLine3L, $script:waveLine3R, $script:waveLine6L, $script:waveLine6R, $script:waveCenterLine)) {
+        $ln.StrokeThickness = 1
+        [void]$waveformCanvas.Children.Add($ln)
+    }
+
+    $script:wavePathPeakL = New-Object System.Windows.Shapes.Path
+    $script:wavePathPeakL.Fill = $script:brushWavePeakL
+    $script:wavePathPeakR = New-Object System.Windows.Shapes.Path
+    $script:wavePathPeakR.Fill = $script:brushWavePeakR
+    $script:wavePathRmsL  = New-Object System.Windows.Shapes.Path
+    $script:wavePathRmsL.Fill = $script:brushWaveRmsL
+    $script:wavePathRmsR  = New-Object System.Windows.Shapes.Path
+    $script:wavePathRmsR.Fill = $script:brushWaveRmsR
+    $script:wavePathClip  = New-Object System.Windows.Shapes.Path
+    $script:wavePathClip.Fill = $script:brushWaveClip
+
+    [void]$waveformCanvas.Children.Add($script:wavePathPeakL)
+    [void]$waveformCanvas.Children.Add($script:wavePathPeakR)
+    [void]$waveformCanvas.Children.Add($script:wavePathRmsL)
+    [void]$waveformCanvas.Children.Add($script:wavePathRmsR)
+    [void]$waveformCanvas.Children.Add($script:wavePathClip)
+}
+
+function New-WaveformLayerGeometry {
+    param(
+        [System.Collections.Generic.List[System.Windows.Point]] $points,
+        [double] $halfH,
+        [double] $endX
+    )
+    $geo = [System.Windows.Media.StreamGeometry]::new()
+    $geo.FillRule = [System.Windows.Media.FillRule]::Nonzero
+    $ctx = $geo.Open()
+    try {
+        $ctx.BeginFigure([System.Windows.Point]::new(0.0, $halfH), $true, $true)
+        $ctx.PolyLineTo($points, $false, $false)
+        $ctx.LineTo([System.Windows.Point]::new($endX, $halfH), $false, $false)
+    }
+    finally {
+        $ctx.Close()
+    }
+    $geo.Freeze()
+    return $geo
+}
 
 # 50ms (20Hz) UI Refresh Timer
 $timer = New-Object System.Windows.Threading.DispatcherTimer
@@ -612,6 +814,11 @@ $timer.Add_Tick({
             catch { $result = [DjStudio.Core.Session.SessionCompletedEventArgs]::new($_.Exception.GetBaseException().Message) }
             Show-RecordingResult $result
         }
+
+        if ($window.WindowState -eq [System.Windows.WindowState]::Minimized) {
+            return
+        }
+
         if ($session.IsRecording) {
             $timeText.Text = [TimeSpan]::FromSeconds($session.CurrentRecordingSeconds).ToString('hh\:mm\:ss')
         }
@@ -661,6 +868,9 @@ $timer.Add_Tick({
             $peakDbfsText.Text = "L: $t1 dBFS  |  R: $t2 dBFS"
         }
 
+        # Live True-Peak Limiter Status Badge
+        Update-LimiterStatusBadge
+
         # Clipping Detection with 2-second latch
         $isClippingNow = $session.IsClipping -or ($session.PeakLeft -ge 0.999) -or ($session.PeakRight -ge 0.999) -or ($session.TruePeakLeft -ge 1.0) -or ($session.TruePeakRight -ge 1.0)
         if ($isClippingNow) {
@@ -675,145 +885,173 @@ $timer.Add_Tick({
             }
         }
 
-        # Record slice into WaveformHistoryBuffer
-        $normL = [Math]::Clamp(($lvl1 + 60.0) / 60.0, 0.02, 1.0)
-        $normR = [Math]::Clamp(($lvl2 + 60.0) / 60.0, 0.02, 1.0)
-        $session.WaveformHistory.AddSlice(-$normL, $normL, -$normR, $normR, [float]$session.TruePeakLeft, [float]$session.TruePeakRight, [bool]$isClippingNow)
-
-        # 1. Render Time-Ruler (TimeRulerCanvas)
+        # 1. Render Time-Ruler (TimeRulerCanvas) - cached unless width, height, zoom or (in 'Alles' mode) rounded totalSec changed
         if ($timeRulerCanvas) {
             $rw = $timeRulerCanvas.ActualWidth
             $rh = $timeRulerCanvas.ActualHeight
             if ($rw -gt 20 -and $rh -gt 10) {
-                $timeRulerCanvas.Children.Clear()
                 $totalSec = $session.WaveformHistory.TotalDurationSeconds
-                $winSec = if ($script:currentZoomSeconds -gt 0) { $script:currentZoomSeconds } else { [Math]::Max(10.0, $totalSec) }
+                $roundedTotal = if ($script:currentZoomSeconds -eq 0) { [int][Math]::Round($totalSec) } else { 0 }
 
-                # Adaptive tick steps (5s, 10s, 15s, 30s, 60s)
-                $tickStep = if ($winSec -le 20) { 5.0 } elseif ($winSec -le 45) { 10.0 } elseif ($winSec -le 90) { 15.0 } elseif ($winSec -le 240) { 30.0 } else { 60.0 }
+                if ($rw -ne $script:lastRulerW -or $rh -ne $script:lastRulerH -or $script:currentZoomSeconds -ne $script:lastRulerZoom -or $roundedTotal -ne $script:lastRulerTotalSec) {
+                    $script:lastRulerW = $rw
+                    $script:lastRulerH = $rh
+                    $script:lastRulerZoom = $script:currentZoomSeconds
+                    $script:lastRulerTotalSec = $roundedTotal
 
-                $t = 0.0
-                while ($t -le $winSec) {
-                    $x = ($t / $winSec) * $rw
-                    $line = New-Object System.Windows.Shapes.Line
-                    $line.X1 = $x; $line.Y1 = $rh - 6; $line.X2 = $x; $line.Y2 = $rh
-                    $line.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(120, 161, 161, 170))
-                    $line.StrokeThickness = 1
-                    [void]$timeRulerCanvas.Children.Add($line)
+                    $timeRulerCanvas.Children.Clear()
+                    $winSec = if ($script:currentZoomSeconds -gt 0) { $script:currentZoomSeconds } else { [Math]::Max(10.0, $totalSec) }
+                    $tickStep = if ($winSec -le 20) { 5.0 } elseif ($winSec -le 45) { 10.0 } elseif ($winSec -le 90) { 15.0 } elseif ($winSec -le 240) { 30.0 } else { 60.0 }
 
-                    $tb = New-Object System.Windows.Controls.TextBlock
-                    $tb.FontSize = 9
-                    $tb.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(161, 161, 170))
-                    $tb.FontFamily = New-Object System.Windows.Media.FontFamily("Consolas, Segoe UI")
-                    if ($script:currentZoomSeconds -gt 0) {
-                        $offset = $winSec - $t
-                        $tb.Text = if ($offset -le 0.5) { "JETZT" } else { "-$([int]$offset)s" }
-                    } else {
-                        $ts = [TimeSpan]::FromSeconds($t)
-                        $tb.Text = if ($ts.TotalHours -ge 1) { $ts.ToString('hh\:mm\:ss') } else { $ts.ToString('mm\:ss') }
+                    $t = 0.0
+                    while ($t -le ($winSec + 0.001)) {
+                        $x = ($t / $winSec) * $rw
+                        $lx = [Math]::Min($rw - 0.5, [Math]::Max(0.5, $x))
+
+                        $line = New-Object System.Windows.Shapes.Line
+                        $line.X1 = $lx; $line.Y1 = $rh - 6; $line.X2 = $lx; $line.Y2 = $rh
+                        $line.Stroke = $script:brushRulerTick
+                        $line.StrokeThickness = 1
+                        [void]$timeRulerCanvas.Children.Add($line)
+
+                        $tb = New-Object System.Windows.Controls.TextBlock
+                        $tb.FontSize = 9
+                        $tb.Foreground = $script:brushRulerText
+                        $tb.FontFamily = $script:rulerFontFamily
+                        if ($script:currentZoomSeconds -gt 0) {
+                            $offset = $winSec - $t
+                            $tb.Text = if ($offset -le 0.5) { "JETZT" } else { "-$([int]$offset)s" }
+                        }
+                        else {
+                            $ts = [TimeSpan]::FromSeconds($t)
+                            $tb.Text = if ($ts.TotalHours -ge 1) { $ts.ToString('hh\:mm\:ss') } else { $ts.ToString('mm\:ss') }
+                        }
+                        $labelX = [Math]::Min($rw - 36.0, [Math]::Max(2.0, $x - 14.0))
+                        [System.Windows.Controls.Canvas]::SetLeft($tb, $labelX)
+                        [System.Windows.Controls.Canvas]::SetTop($tb, 1)
+                        [void]$timeRulerCanvas.Children.Add($tb)
+
+                        $t += $tickStep
                     }
-                    [System.Windows.Controls.Canvas]::SetLeft($tb, [Math]::Max(2.0, $x - 14))
-                    [System.Windows.Controls.Canvas]::SetTop($tb, 1)
-                    [void]$timeRulerCanvas.Children.Add($tb)
-
-                    $t += $tickStep
                 }
             }
         }
 
-        # 2. Render High-Resolution Waveform (WaveformCanvas)
-        $w = $waveformCanvas.ActualWidth
-        $h = $waveformCanvas.ActualHeight
-        if ($w -gt 20 -and $h -gt 20) {
-            $waveformCanvas.Children.Clear()
-            $halfH = $h / 2.0
+        # 2. Render High-Resolution Waveform (WaveformCanvas) - 5 persistent Paths + frozen StreamGeometry
+        if ($waveformCanvas) {
+            $w = $waveformCanvas.ActualWidth
+            $h = $waveformCanvas.ActualHeight
+            if ($w -gt 20 -and $h -gt 20) {
+                $halfH = $h / 2.0
+                $maxAmpH = $halfH - 1.0
 
-            # 0 dBFS Ceiling reference lines (Top and Bottom, Red)
-            $ceilTop = New-Object System.Windows.Shapes.Line
-            $ceilTop.X1 = 0; $ceilTop.Y1 = 0.5; $ceilTop.X2 = $w; $ceilTop.Y2 = 0.5
-            $ceilTop.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(140, 239, 68, 68))
-            $ceilTop.StrokeThickness = 1
-            [void]$waveformCanvas.Children.Add($ceilTop)
+                # Update static background grid lines ONLY when w or h changes
+                if ($w -ne $script:lastGridW -or $h -ne $script:lastGridH) {
+                    $script:lastGridW = $w
+                    $script:lastGridH = $h
 
-            $ceilBottom = New-Object System.Windows.Shapes.Line
-            $ceilBottom.X1 = 0; $ceilBottom.Y1 = $h - 0.5; $ceilBottom.X2 = $w; $ceilBottom.Y2 = $h - 0.5
-            $ceilBottom.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(140, 239, 68, 68))
-            $ceilBottom.StrokeThickness = 1
-            [void]$waveformCanvas.Children.Add($ceilBottom)
+                    $script:waveCeilTop.X1 = 0; $script:waveCeilTop.Y1 = 0.5; $script:waveCeilTop.X2 = $w; $script:waveCeilTop.Y2 = 0.5
+                    $script:waveCeilBottom.X1 = 0; $script:waveCeilBottom.Y1 = $h - 0.5; $script:waveCeilBottom.X2 = $w; $script:waveCeilBottom.Y2 = $h - 0.5
 
-            # -3 dBFS Guidelines (Amber)
-            $g3 = ($halfH - 1.0) * (57.0 / 60.0)
-            $line3L = New-Object System.Windows.Shapes.Line
-            $line3L.X1 = 0; $line3L.Y1 = $halfH - $g3; $line3L.X2 = $w; $line3L.Y2 = $halfH - $g3
-            $line3L.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 245, 158, 11))
-            $line3L.StrokeThickness = 1
-            [void]$waveformCanvas.Children.Add($line3L)
+                    $g3 = $maxAmpH * (57.0 / 60.0)
+                    $script:waveLine3L.X1 = 0; $script:waveLine3L.Y1 = $halfH - $g3; $script:waveLine3L.X2 = $w; $script:waveLine3L.Y2 = $halfH - $g3
+                    $script:waveLine3R.X1 = 0; $script:waveLine3R.Y1 = $halfH + $g3; $script:waveLine3R.X2 = $w; $script:waveLine3R.Y2 = $halfH + $g3
 
-            $line3R = New-Object System.Windows.Shapes.Line
-            $line3R.X1 = 0; $line3R.Y1 = $halfH + $g3; $line3R.X2 = $w; $line3R.Y2 = $halfH + $g3
-            $line3R.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 245, 158, 11))
-            $line3R.StrokeThickness = 1
-            [void]$waveformCanvas.Children.Add($line3R)
+                    $g6 = $maxAmpH * (54.0 / 60.0)
+                    $script:waveLine6L.X1 = 0; $script:waveLine6L.Y1 = $halfH - $g6; $script:waveLine6L.X2 = $w; $script:waveLine6L.Y2 = $halfH - $g6
+                    $script:waveLine6R.X1 = 0; $script:waveLine6R.Y1 = $halfH + $g6; $script:waveLine6R.X2 = $w; $script:waveLine6R.Y2 = $halfH + $g6
 
-            # -6 dBFS Guidelines (Blue)
-            $g6 = ($halfH - 1.0) * (54.0 / 60.0)
-            $line6L = New-Object System.Windows.Shapes.Line
-            $line6L.X1 = 0; $line6L.Y1 = $halfH - $g6; $line6L.X2 = $w; $line6L.Y2 = $halfH - $g6
-            $line6L.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 59, 130, 246))
-            $line6L.StrokeThickness = 1
-            [void]$waveformCanvas.Children.Add($line6L)
+                    $script:waveCenterLine.X1 = 0; $script:waveCenterLine.Y1 = $halfH; $script:waveCenterLine.X2 = $w; $script:waveCenterLine.Y2 = $halfH
+                }
 
-            $line6R = New-Object System.Windows.Shapes.Line
-            $line6R.X1 = 0; $line6R.Y1 = $halfH + $g6; $line6R.X2 = $w; $line6R.Y2 = $halfH + $g6
-            $line6R.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(60, 59, 130, 246))
-            $line6R.StrokeThickness = 1
-            [void]$waveformCanvas.Children.Add($line6R)
-
-            # Center dividing baseline
-            $centerLine = New-Object System.Windows.Shapes.Line
-            $centerLine.X1 = 0; $centerLine.Y1 = $halfH; $centerLine.X2 = $w; $centerLine.Y2 = $halfH
-            $centerLine.Stroke = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(100, 255, 255, 255))
-            $centerLine.StrokeThickness = 1
-            [void]$waveformCanvas.Children.Add($centerLine)
-
-            # Get Aggregated Buckets from WaveformHistoryBuffer
-            $targetBuckets = [int][Math]::Min($w, 800)
-            if ($targetBuckets -gt 0) {
-                $buckets = $session.WaveformHistory.GetBuckets($targetBuckets, $script:currentZoomSeconds)
-                $bw = $w / $targetBuckets
-                $barW = [Math]::Max(1.0, $bw)
-
-                $brushL = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(6, 182, 212))   # Cyan (Left)
-                $brushR = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(16, 185, 129))  # Emerald (Right)
-                $brushClip = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(239, 68, 68)) # Red (Clipping)
-
-                for ($i = 0; $i -lt $buckets.Length; $i++) {
-                    $b = $buckets[$i]
-                    $x = $i * $bw
-                    $isClip = $b.HasClipped
-
-                    # Left Channel (Upper half)
-                    $barHL = $b.MaxL * ($halfH - 1.0)
-                    if ($barHL -gt 0.8) {
-                        $rectL = New-Object System.Windows.Shapes.Rectangle
-                        $rectL.Width = $barW
-                        $rectL.Height = $barHL
-                        $rectL.Fill = if ($isClip) { $brushClip } else { $brushL }
-                        [System.Windows.Controls.Canvas]::SetLeft($rectL, $x)
-                        [System.Windows.Controls.Canvas]::SetTop($rectL, $halfH - $barHL)
-                        [void]$waveformCanvas.Children.Add($rectL)
+                $targetBuckets = [int][Math]::Min([Math]::Floor($w), 800)
+                if ($targetBuckets -gt 0) {
+                    if ($null -eq $script:waveformBuckets -or $script:waveformBuckets.Length -ne $targetBuckets) {
+                        $script:waveformBuckets = [DjStudio.Core.Audio.WaveformBucket[]]::new($targetBuckets)
                     }
 
-                    # Right Channel (Lower half)
-                    $barHR = $b.MaxR * ($halfH - 1.0)
-                    if ($barHR -gt 0.8) {
-                        $rectR = New-Object System.Windows.Shapes.Rectangle
-                        $rectR.Width = $barW
-                        $rectR.Height = $barHR
-                        $rectR.Fill = if ($isClip) { $brushClip } else { $brushR }
-                        [System.Windows.Controls.Canvas]::SetLeft($rectR, $x)
-                        [System.Windows.Controls.Canvas]::SetTop($rectR, $halfH)
-                        [void]$waveformCanvas.Children.Add($rectR)
+                    $totalSlices = $session.WaveformHistory.GetBuckets($script:waveformBuckets, $script:currentZoomSeconds)
+
+                    if ($totalSlices -ne $script:lastWaveSlices -or $w -ne $script:lastWaveW -or $h -ne $script:lastWaveH -or $script:currentZoomSeconds -ne $script:lastWaveZoom) {
+                        $script:lastWaveSlices = $totalSlices
+                        $script:lastWaveW = $w
+                        $script:lastWaveH = $h
+                        $script:lastWaveZoom = $script:currentZoomSeconds
+
+                        if ($totalSlices -le 0) {
+                            $script:wavePathPeakL.Data = $null
+                            $script:wavePathPeakR.Data = $null
+                            $script:wavePathRmsL.Data  = $null
+                            $script:wavePathRmsR.Data  = $null
+                            $script:wavePathClip.Data  = $null
+                        }
+                        else {
+                            $script:ptsPeakL.Clear()
+                            $script:ptsPeakR.Clear()
+                            $script:ptsRmsL.Clear()
+                            $script:ptsRmsR.Clear()
+
+                            $bw = $w / $targetBuckets
+                            $hasAnyClip = $false
+
+                            for ($i = 0; $i -lt $targetBuckets; $i++) {
+                                $b = $script:waveformBuckets[$i]
+                                $x = $i * $bw
+                                if ($b.HasClipped) { $hasAnyClip = $true }
+
+                                $rawPeakL = [Math]::Max([Math]::Abs($b.MinL), [Math]::Abs($b.MaxL))
+                                $rawPeakR = [Math]::Max([Math]::Abs($b.MinR), [Math]::Abs($b.MaxR))
+
+                                $ampPeakL = if ($rawPeakL -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakL, 0.0, 1.0), 0.72) } else { 0.0 }
+                                $ampPeakR = if ($rawPeakR -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakR, 0.0, 1.0), 0.72) } else { 0.0 }
+                                $ampRmsL  = if ($b.RmsL -gt 0.0)   { [Math]::Pow([Math]::Clamp($b.RmsL,   0.0, 1.0), 0.72) } else { 0.0 }
+                                $ampRmsR  = if ($b.RmsR -gt 0.0)   { [Math]::Pow([Math]::Clamp($b.RmsR,   0.0, 1.0), 0.72) } else { 0.0 }
+
+                                $script:ptsPeakL.Add([System.Windows.Point]::new($x, $halfH - ($ampPeakL * $maxAmpH)))
+                                $script:ptsPeakR.Add([System.Windows.Point]::new($x, $halfH + ($ampPeakR * $maxAmpH)))
+                                $script:ptsRmsL.Add([System.Windows.Point]::new($x,  $halfH - ($ampRmsL  * $maxAmpH)))
+                                $script:ptsRmsR.Add([System.Windows.Point]::new($x,  $halfH + ($ampRmsR  * $maxAmpH)))
+                            }
+
+                            $script:wavePathPeakL.Data = New-WaveformLayerGeometry $script:ptsPeakL $halfH $w
+                            $script:wavePathPeakR.Data = New-WaveformLayerGeometry $script:ptsPeakR $halfH $w
+                            $script:wavePathRmsL.Data  = New-WaveformLayerGeometry $script:ptsRmsL  $halfH $w
+                            $script:wavePathRmsR.Data  = New-WaveformLayerGeometry $script:ptsRmsR  $halfH $w
+
+                            if ($hasAnyClip) {
+                                $clipGeo = [System.Windows.Media.StreamGeometry]::new()
+                                $clipGeo.FillRule = [System.Windows.Media.FillRule]::Nonzero
+                                $clipCtx = $clipGeo.Open()
+                                try {
+                                    $barW = [Math]::Max(2.0, $bw)
+                                    for ($i = 0; $i -lt $targetBuckets; $i++) {
+                                        $b = $script:waveformBuckets[$i]
+                                        if ($b.HasClipped) {
+                                            $x0 = $i * $bw
+                                            $x1 = [Math]::Min($w, $x0 + $barW)
+                                            $rawPeakL = [Math]::Max([Math]::Abs($b.MinL), [Math]::Abs($b.MaxL))
+                                            $rawPeakR = [Math]::Max([Math]::Abs($b.MinR), [Math]::Abs($b.MaxR))
+                                            $ampL = if ($rawPeakL -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakL, 0.0, 1.0), 0.72) } else { 0.0 }
+                                            $ampR = if ($rawPeakR -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakR, 0.0, 1.0), 0.72) } else { 0.0 }
+                                            $topY = $halfH - [Math]::Max($ampL * $maxAmpH, 3.0)
+                                            $botY = $halfH + [Math]::Max($ampR * $maxAmpH, 3.0)
+                                            $clipCtx.BeginFigure([System.Windows.Point]::new($x0, $topY), $true, $true)
+                                            $clipCtx.LineTo([System.Windows.Point]::new($x1, $topY), $false, $false)
+                                            $clipCtx.LineTo([System.Windows.Point]::new($x1, $botY), $false, $false)
+                                            $clipCtx.LineTo([System.Windows.Point]::new($x0, $botY), $false, $false)
+                                        }
+                                    }
+                                }
+                                finally {
+                                    $clipCtx.Close()
+                                }
+                                $clipGeo.Freeze()
+                                $script:wavePathClip.Data = $clipGeo
+                            }
+                            else {
+                                $script:wavePathClip.Data = $null
+                            }
+                        }
                     }
                 }
             }
@@ -833,15 +1071,72 @@ function Show-MiniEditor {
     $editorWin.Owner = $window
 
     $grid = $editorWin.FindName("TracksDataGrid")
-    $grid.ItemsSource = $session.Tracklist.ConfirmedTracks
+    $editorTracks = [System.Collections.ObjectModel.ObservableCollection[DjStudio.Core.Tracklist.TrackEntry]]::new()
+    foreach ($t in $session.GetConfirmedTracks()) {
+        [void]$editorTracks.Add($t)
+    }
+    $grid.ItemsSource = $editorTracks
 
-    $editorWin.FindName("CloseButton").Add_Click({ $editorWin.Close() })
-    $editorWin.FindName("ExportCueButton").Add_Click({
-            $cueFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Set.cue")
-            [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", $session.GetConfirmedTracks())
-            [System.Windows.MessageBox]::Show("CUE-Sheet exportiert nach:`n$cueFile", "CUE Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+    $deleteBtn    = $editorWin.FindName("DeleteSelectedButton")
+    $sortBtn      = $editorWin.FindName("SortByTimeButton")
+    $exportCueBtn = $editorWin.FindName("ExportCueButton")
+    $exportTxtBtn = $editorWin.FindName("ExportTxtButton")
+    $closeBtn     = $editorWin.FindName("CloseButton")
+
+    $renumberTracks = {
+        $idx = 1
+        foreach ($item in $editorTracks) {
+            $item.Id = $idx++
+        }
+        $grid.Items.Refresh()
+    }
+
+    if ($deleteBtn) {
+        $deleteBtn.Add_Click({
+            [void]$grid.CommitEdit([System.Windows.Controls.DataGridEditingUnit]::Row, $true)
+            $selected = @($grid.SelectedItems | Where-Object { $_ -is [DjStudio.Core.Tracklist.TrackEntry] })
+            foreach ($item in $selected) {
+                [void]$editorTracks.Remove($item)
+            }
+            & $renumberTracks
         })
+    }
 
+    if ($sortBtn) {
+        $sortBtn.Add_Click({
+            [void]$grid.CommitEdit([System.Windows.Controls.DataGridEditingUnit]::Row, $true)
+            $sorted = @($editorTracks | Sort-Object StartSeconds)
+            $editorTracks.Clear()
+            foreach ($item in $sorted) {
+                [void]$editorTracks.Add($item)
+            }
+            & $renumberTracks
+        })
+    }
+
+    if ($exportCueBtn) {
+        $exportCueBtn.Add_Click({
+            [void]$grid.CommitEdit([System.Windows.Controls.DataGridEditingUnit]::Row, $true)
+            $cueFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Set.cue")
+            [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", [DjStudio.Core.Tracklist.TrackEntry[]]$editorTracks)
+            [System.Windows.MessageBox]::Show($editorWin, "CUE-Sheet exportiert nach:`n$cueFile", "CUE Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+        })
+    }
+
+    if ($exportTxtBtn) {
+        $exportTxtBtn.Add_Click({
+            [void]$grid.CommitEdit([System.Windows.Controls.DataGridEditingUnit]::Row, $true)
+            $txtFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Tracklist.txt")
+            [DjStudio.Core.Export.ExportPipeline]::WriteTracklistText($txtFile, [DjStudio.Core.Tracklist.TrackEntry[]]$editorTracks)
+            [System.Windows.MessageBox]::Show($editorWin, "Text-Tracklist exportiert nach:`n$txtFile", "Textliste Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+        })
+    }
+
+    if ($closeBtn) {
+        $closeBtn.Add_Click({ $editorWin.Close() })
+    }
+
+    Fit-WindowToWorkArea $editorWin
     [void]$editorWin.ShowDialog()
 }
 $openEditorBtn.Add_Click({ Show-MiniEditor })
@@ -873,10 +1168,15 @@ $window.Add_Closed({
         }
     })
 
+$window.Add_SourceInitialized({
+    Fit-WindowToWorkArea $window
+})
+
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "DJ RECORDING STUDIO · GUI GESTARTET" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
+Fit-WindowToWorkArea $window
 if ($InitializeOnly) { return }
 
 $app = [System.Windows.Application]::Current

@@ -32,20 +32,58 @@ foreach ($ctrlName in $expectedMetaControls) {
 }
 Write-Host "[PASS] MetadataDialog XAML: All $($expectedMetaControls.Count) controls verified." -ForegroundColor Green
 
-# 2. Verify MainWindow Prio 5 Controls
+# Verify MetadataDialog dark ComboBox & Button styles
+$metaComboStyle = $metaWin.Resources[[System.Windows.Controls.ComboBox]]
+$metaComboItemStyle = $metaWin.Resources[[System.Windows.Controls.ComboBoxItem]]
+$metaBtnStyle = $metaWin.Resources[[System.Windows.Controls.Button]]
+$metaPrimaryBtnStyle = $metaWin.Resources["PrimaryCyanButton"]
+if ($null -eq $metaComboStyle -or $null -eq $metaComboItemStyle -or $null -eq $metaBtnStyle -or $null -eq $metaPrimaryBtnStyle) {
+    throw "MetadataDialog.xaml is missing required dark ComboBox or Button styles!"
+}
+$metaComboBg = $metaComboStyle.Setters | Where-Object { $_ -is [System.Windows.Setter] -and $_.Property.Name -eq 'Background' } | Select-Object -First 1
+if ($null -eq $metaComboBg -or $metaComboBg.Value.ToString() -ne "#FF27272A") {
+    throw "MetadataDialog.xaml ComboBox dark Background (#27272A) not configured!"
+}
+Write-Host "[PASS] MetadataDialog XAML: Dark ComboBox & Button styles verified." -ForegroundColor Green
+
+# 1b. Verify MiniEditorWindow XAML Loads Cleanly & Contains Dark Button/DataGrid Styles
+$miniXamlPath = Join-Path $PSScriptRoot '..\src\UI\MiniEditorWindow.xaml'
+$streamMini = [System.IO.File]::OpenRead($miniXamlPath)
+$miniWin = [System.Windows.Markup.XamlReader]::Load($streamMini)
+$streamMini.Dispose()
+
+foreach ($ctrlName in @("TracksDataGrid", "ExportCueButton", "CloseButton")) {
+    if ($null -eq $miniWin.FindName($ctrlName)) {
+        throw "Missing control in MiniEditorWindow.xaml: $ctrlName"
+    }
+}
+$miniBtnStyle = $miniWin.Resources[[System.Windows.Controls.Button]]
+$miniHdrStyle = $miniWin.Resources[[System.Windows.Controls.Primitives.DataGridColumnHeader]]
+$miniRowStyle = $miniWin.Resources[[System.Windows.Controls.DataGridRow]]
+$miniCellStyle = $miniWin.Resources[[System.Windows.Controls.DataGridCell]]
+$miniEditStyle = $miniWin.Resources["DataGridEditBoxStyle"]
+if ($null -eq $miniBtnStyle -or $null -eq $miniHdrStyle -or $null -eq $miniRowStyle -or $null -eq $miniCellStyle -or $null -eq $miniEditStyle) {
+    throw "MiniEditorWindow.xaml is missing required dark Button or DataGrid styles!"
+}
+Write-Host "[PASS] MiniEditorWindow XAML: Loaded cleanly with dark Button & DataGrid styles." -ForegroundColor Green
+
+# 2. Verify MainWindow Prio 5 & Limiter Controls
 $mainXamlPath = Join-Path $PSScriptRoot '..\src\UI\MainWindow.xaml'
 $stream2 = [System.IO.File]::OpenRead($mainXamlPath)
 $mainWin = [System.Windows.Markup.XamlReader]::Load($stream2)
 $stream2.Dispose()
 
-$prio5Controls = @("PeakDbfsText", "ClippingIndicator", "WaveformCanvas", "TimeRulerCanvas", "Zoom60sButton", "ReExportButton")
+$prio5Controls = @(
+    "PeakDbfsText", "ClippingIndicator", "WaveformCanvas", "TimeRulerCanvas", "Zoom60sButton", "ReExportButton",
+    "LimiterCheckBox", "LimiterStatusBadge", "LimiterStatusText"
+)
 foreach ($ctrlName in $prio5Controls) {
     $c = $mainWin.FindName($ctrlName)
     if ($null -eq $c) {
-        throw "Missing Prio 5 control in MainWindow.xaml: $ctrlName"
+        throw "Missing Prio 5 / Limiter control in MainWindow.xaml: $ctrlName"
     }
 }
-Write-Host "[PASS] MainWindow XAML: Prio 5 True Peak, Clipping & Waveform controls verified." -ForegroundColor Green
+Write-Host "[PASS] MainWindow XAML: Prio 5 True Peak, Clipping, Waveform & Limiter controls verified." -ForegroundColor Green
 
 # 3. Test One Final Audio File Rule & Companion Files
 $testDir = Join-Path ([System.IO.Path]::GetTempPath()) "dj_test_v3_$([Guid]::NewGuid().ToString('N'))"

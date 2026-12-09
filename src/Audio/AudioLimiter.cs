@@ -89,6 +89,7 @@ namespace DjStudio.Core.Audio
         public AudioLimiter(double ceilingDbfs = -1.0)
         {
             CeilingDbfs = ceilingDbfs;
+            configuredSampleRate = 48000;
             ConfigureSampleRate(48000);
             Reset();
         }
@@ -119,6 +120,7 @@ namespace DjStudio.Core.Audio
         private void ConfigureSampleRate(uint sampleRate)
         {
             if (sampleRate == 0) sampleRate = 48000;
+            bool changed = configuredSampleRate != sampleRate;
             configuredSampleRate = sampleRate;
             lookaheadFrames = Math.Clamp((int)Math.Round(sampleRate * 0.0025), 32, MaxLookaheadFrames - 1);
             // Exponential attack reaches ~99.9% within lookaheadFrames (e^-6.9)
@@ -127,6 +129,7 @@ namespace DjStudio.Core.Audio
             releaseCoeff = (float)Math.Exp(-1.0 / (0.100 * sampleRate));
             // ~10 Hz DC-blocking high-pass pole
             dcCoeff = (float)Math.Exp(-2.0 * Math.PI * 10.0 / sampleRate);
+            if (changed) Reset();
         }
 
         public void ProcessBlock(byte[] raw, int numFrames, AudioStreamInfo info)

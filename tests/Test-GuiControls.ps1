@@ -22,7 +22,8 @@ $requiredControls = @(
     "Ch1FaderBar", "Ch2FaderBar", "CrossfaderBar", "Ch1FaderText", "Ch2FaderText", "CrossfaderText",
     "AudibilityStatusText", "TrackListView", "TrackCountText", "StatusMessageText", "DropoutText",
     "WaveformCanvas", "MuteOutputCheckBox", "ReExportButton", "TimeRulerCanvas",
-    "Zoom15sButton", "Zoom30sButton", "Zoom60sButton", "Zoom3mButton", "ZoomAllButton"
+    "Zoom15sButton", "Zoom30sButton", "Zoom60sButton", "Zoom3mButton", "ZoomAllButton",
+    "LimiterCheckBox", "LimiterStatusBadge", "LimiterStatusText"
 )
 
 foreach ($c in $requiredControls) {
@@ -48,6 +49,44 @@ foreach ($c in $editorControls) {
     }
 }
 Write-Host "All $($editorControls.Count) MiniEditor controls verified."
+
+# Verify dark Button & DataGrid styles in MiniEditorWindow
+$editorBtnStyle = $w2.Resources[[System.Windows.Controls.Button]]
+$editorHdrStyle = $w2.Resources[[System.Windows.Controls.Primitives.DataGridColumnHeader]]
+$editorRowStyle = $w2.Resources[[System.Windows.Controls.DataGridRow]]
+$editorCellStyle = $w2.Resources[[System.Windows.Controls.DataGridCell]]
+$editorEditStyle = $w2.Resources["DataGridEditBoxStyle"]
+if ($null -eq $editorBtnStyle -or $null -eq $editorHdrStyle -or $null -eq $editorRowStyle -or $null -eq $editorCellStyle -or $null -eq $editorEditStyle) {
+    throw "Missing dark Button or DataGrid styles in MiniEditorWindow.xaml!"
+}
+$tracksGrid = $w2.FindName("TracksDataGrid")
+if ($tracksGrid.Background.ToString() -ne "#FF121214" -or $tracksGrid.RowBackground.ToString() -ne "#FF18181B") {
+    throw "TracksDataGrid is missing expected dark background colors!"
+}
+Write-Host "MiniEditorWindow dark Button & DataGrid styles verified."
+
+# 2b. Parse MetadataDialog XAML and verify dark ComboBox & Button styles
+$xamlMeta = Join-Path 'src' 'UI/MetadataDialog.xaml'
+$s3 = [System.IO.File]::OpenRead($xamlMeta)
+$w3 = [System.Windows.Markup.XamlReader]::Load($s3)
+$s3.Dispose()
+Write-Host "MetadataDialog XAML loaded: $($w3.Title)"
+
+$metaBtnStyle = $w3.Resources[[System.Windows.Controls.Button]]
+$metaComboStyle = $w3.Resources[[System.Windows.Controls.ComboBox]]
+$metaComboItemStyle = $w3.Resources[[System.Windows.Controls.ComboBoxItem]]
+if ($null -eq $metaBtnStyle -or $null -eq $metaComboStyle -or $null -eq $metaComboItemStyle) {
+    throw "Missing dark Button or ComboBox styles in MetadataDialog.xaml!"
+}
+$comboBgSetter = $metaComboStyle.Setters | Where-Object { $_ -is [System.Windows.Setter] -and $_.Property.Name -eq 'Background' } | Select-Object -First 1
+$btnBgSetter = $metaBtnStyle.Setters | Where-Object { $_ -is [System.Windows.Setter] -and $_.Property.Name -eq 'Background' } | Select-Object -First 1
+if ($null -eq $comboBgSetter -or $comboBgSetter.Value.ToString() -ne "#FF27272A") {
+    throw "MetadataDialog ComboBox style missing dark Background (#27272A)!"
+}
+if ($null -eq $btnBgSetter -or $btnBgSetter.Value.ToString() -ne "#FF27272A") {
+    throw "MetadataDialog Button style missing dark Background (#27272A)!"
+}
+Write-Host "MetadataDialog dark ComboBox & Button styles verified."
 
 # 3. Test Session & CUE Export pipeline integration
 $session = New-Object DjStudio.Core.Session.RecordingSession

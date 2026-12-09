@@ -86,8 +86,10 @@ namespace DjStudio.Core.Audio
 
             int channels = info.Channels;
             int bits = info.BitsPerSample;
+            bool isFloat32 = bits == 32 && (info.SubFormat == new Guid("00000003-0000-0010-8000-00aa00389b71") ||
+                (info.SubFormat == Guid.Empty && (info.RawWaveFormat == null || info.RawWaveFormat.Length < 2 || BitConverter.ToUInt16(info.RawWaveFormat, 0) != 1)));
 
-            if (bits == 32)
+            if (bits == 32 && isFloat32)
             {
                 int step = channels * 4;
                 int limit = Math.Min(raw.Length, numFrames * step) - step;
@@ -95,6 +97,18 @@ namespace DjStudio.Core.Audio
                 {
                     float sL = BitConverter.ToSingle(raw, i);
                     float sR = channels > 1 ? BitConverter.ToSingle(raw, i + 4) : sL;
+                    ProcessSample(sL, sR, ref maxSpL, ref maxSpR, ref maxTpL, ref maxTpR);
+                }
+            }
+            else if (bits == 32)
+            {
+                int step = channels * 4;
+                int limit = Math.Min(raw.Length, numFrames * step) - step;
+                const double norm32 = 1.0 / 2147483648.0;
+                for (int i = 0; i <= limit; i += step)
+                {
+                    float sL = (float)(BitConverter.ToInt32(raw, i) * norm32);
+                    float sR = channels > 1 ? (float)(BitConverter.ToInt32(raw, i + 4) * norm32) : sL;
                     ProcessSample(sL, sR, ref maxSpL, ref maxSpR, ref maxTpL, ref maxTpR);
                 }
             }

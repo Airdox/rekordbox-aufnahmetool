@@ -38,6 +38,9 @@ namespace DjStudio.Tests
             RunTest("Tracklist: Track confirmation thread-safety past 10s (Bug 1 regression)", TestTrackConfirmationThreadSafety);
             RunTest("Tracklist: 5-Minute Duplicate Suppression and Cooldown Expiry (Prio 4)", TestDuplicateTrackSuppression);
             RunTest("Audio: ITU-R BS.1770 True Peak 4x Oversampling & Waveform History (Prio 5)", TestTruePeakAndWaveformHistory);
+            RunTest("Audio: True-Peak Lookahead Brickwall Limiter Protection & DC Blocker", TestAudioLimiterProtection);
+            RunTest("Audio: True-Peak Meter Right-Channel Symmetry & ISP Detection", TestAudioTruePeakMeterRightChannelSymmetry);
+            RunTest("Audio: WaveformAudioSampler 50fps Framing & Monitoring Cap", TestWaveformAudioSamplerAndCapping);
             RunTest("Export: CUE Sheet Cumulative Minutes > 60min & Track Formatting", TestLongTrackCueSheet);
             RunTest("Export: Codec-Specific Integrity & Duration Asymmetry Validation", TestExportValidatorIntegrity);
             RunTest("Export: Protection of Source WAV for WAV Target and Failure Scenarios", TestExportPipelineSourceWavProtection);
@@ -808,6 +811,332 @@ namespace DjStudio.Tests
             {
                 if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
             }
+        }
+
+        private static void TestAudioLimiterProtection()
+        {
+            const int sampleRate = 48000;
+            const int blockFrames = 480;
+            var floatInfo = new AudioStreamInfo { SampleRate = sampleRate, Channels = 2, BitsPerSample = 32 };
+
+            // (a) Hot +6 dBFS (amplitude = 2.0f) stereo 32-bit float sine wave through AudioLimiter (-1.0 dBTP)
+            var limiter = new AudioLimiter(-1.0);
+            var postMeter = new AudioTruePeakMeter();
+            int totalBlocks = 50; // 24,000 frames = 0.5s
+            byte[] block = new byte[blockFrames * 2 * 4];
+            float maxObservedSample = 0f;
+
+            for (int b = 0; b < totalBlocks; b++)
+            {
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    int frameIdx = b * blockFrames + i;
+                    float s = 2.0f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * frameIdx / sampleRate);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+
+                limiter.ProcessBlock(block, blockFrames, floatInfo);
+
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    float outL = Math.Abs(BitConverter.ToSingle(block, i * 8));
+                    float outR = Math.Abs(BitConverter.ToSingle(block, i * 8 + 4));
+                    if (outL > maxObservedSample) maxObservedSample = outL;
+                    if (outR > maxObservedSample) maxObservedSample = outR;
+                    Assert(outL <= 1.0f && outR <= 1.0f,
+                        $"Hot +6 dBFS output exceeded 1.0f at block {b}, frame {i}: L={outL}, R={outR}");
+                }
+
+                postMeter.ProcessBlock(block, blockFrames, floatInfo);
+            }
+
+            Assert(maxObservedSample > 0.5f, $"Limiter output should contain attenuated audio, got max={maxObservedSample}");
+            Assert(postMeter.TruePeakLeftDbfs <= -0.8,
+                $"Post-limiter TruePeakLeftDbfs should be <= -0.8 dBTP, got {postMeter.TruePeakLeftDbfs:F2}");
+            Assert(postMeter.TruePeakRightDbfs <= -0.8,
+                $"Post-limiter TruePeakRightDbfs should be <= -0.8 dBTP, got {postMeter.TruePeakRightDbfs:F2}");
+            Assert(!postMeter.IsClipping, "Post-limiter IsClipping must be false on +6 dBFS input");
+            Assert(limiter.GainReductionDb > 4.0,
+                $"Limiter GainReductionDb should be > 4.0 dB for +6 dBFS input, got {limiter.GainReductionDb:F2}");
+
+            // (b) Normal -6 dBFS (amplitude = 0.5f) stereo 32-bit float sine wave: clean pass, RMS within 1%
+            limiter.Reset();
+            int rmsBlocks = 100; // 48,000 frames = 1.0s (120-frame lookahead is only 0.25% of 48,000 frames)
+            double sumSqIn = 0.0;
+            double sumSqOut = 0.0;
+
+            for (int b = 0; b < rmsBlocks; b++)
+            {
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    int frameIdx = b * blockFrames + i;
+                    float s = 0.5f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * frameIdx / sampleRate);
+                    sumSqIn += s * s;
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+
+                limiter.ProcessBlock(block, blockFrames, floatInfo);
+
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    float outL = BitConverter.ToSingle(block, i * 8);
+                    sumSqOut += outL * outL;
+                }
+            }
+
+            double inRms = Math.Sqrt(sumSqIn / (rmsBlocks * blockFrames));
+            double outRms = Math.Sqrt(sumSqOut / (rmsBlocks * blockFrames));
+            double rmsRelError = Math.Abs(outRms - inRms) / inRms;
+            Assert(limiter.GainReductionDb < 0.05,
+                $"Normal -6 dBFS signal should have GainReductionDb < 0.05, got {limiter.GainReductionDb:F4}");
+            Assert(rmsRelError < 0.01,
+                $"Normal -6 dBFS RMS should be preserved within 1% (in={inRms:F4}, out={outRms:F4}, err={rmsRelError:P2})");
+
+            // (c) Inter-Sample Peak (fs/4 alternating pair +0.88f, +0.88f, -0.88f, -0.88f)
+            // Sample peak is -1.11 dBFS (below -1.0 ceiling), 4x True Peak is ~+1.9 dBTP
+            limiter.Reset();
+            postMeter.Reset();
+            var preMeter = new AudioTruePeakMeter();
+            for (int b = 0; b < 10; b++)
+            {
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    float s = ((i / 2) % 2 == 0) ? 0.88f : -0.88f;
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+
+                preMeter.ProcessBlock(block, blockFrames, floatInfo);
+                limiter.ProcessBlock(block, blockFrames, floatInfo);
+                postMeter.ProcessBlock(block, blockFrames, floatInfo);
+            }
+
+            Assert(preMeter.TruePeakL > 1.0f && preMeter.IsClipping,
+                $"Pre-limiter fs/4 ISP signal should exceed 1.0 True Peak, got {preMeter.TruePeakL:F4}");
+            Assert(postMeter.TruePeakL < 1.0f && postMeter.TruePeakR < 1.0f,
+                $"Post-limiter TruePeak must be < 1.0f for fs/4 ISP, got L={postMeter.TruePeakL:F4}, R={postMeter.TruePeakR:F4}");
+            Assert(!postMeter.IsClipping, "Post-limiter IsClipping must be false on fs/4 ISP signal");
+
+            // (d) 16-bit PCM (hot signal with DC offset) & 24-bit PCM without overflow/wraparound
+            limiter.Reset();
+            postMeter.Reset();
+            var pcm16Info = new AudioStreamInfo { SampleRate = sampleRate, Channels = 2, BitsPerSample = 16 };
+            byte[] block16 = new byte[blockFrames * 2 * 2];
+            for (int b = 0; b < 20; b++)
+            {
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    int frameIdx = b * blockFrames + i;
+                    int val = Math.Clamp((int)Math.Round(28000.0 * Math.Sin(2.0 * Math.PI * 1000.0 * frameIdx / sampleRate) + 4767.0), -32768, 32767);
+                    short s16 = (short)val;
+                    block16[i * 4] = (byte)(s16 & 0xFF);
+                    block16[i * 4 + 1] = (byte)((s16 >> 8) & 0xFF);
+                    block16[i * 4 + 2] = block16[i * 4];
+                    block16[i * 4 + 3] = block16[i * 4 + 1];
+                }
+
+                limiter.ProcessBlock(block16, blockFrames, pcm16Info);
+
+                // After lookahead + DC settle, verify no sample hits rail or wraps sign
+                if (b >= 10)
+                {
+                    for (int i = 0; i < blockFrames; i++)
+                    {
+                        short outL = BitConverter.ToInt16(block16, i * 4);
+                        short outR = BitConverter.ToInt16(block16, i * 4 + 2);
+                        Assert(Math.Abs((int)outL) <= 30500 && Math.Abs((int)outR) <= 30500,
+                            $"16-bit PCM output exceeded safe ceiling at block {b}, frame {i}: L={outL}, R={outR}");
+                    }
+                }
+                postMeter.ProcessBlock(block16, blockFrames, pcm16Info);
+            }
+            Assert(postMeter.TruePeakL < 1.0f && !postMeter.IsClipping,
+                $"16-bit PCM post-limiter TruePeakL should be < 1.0f without clipping, got {postMeter.TruePeakL:F4}");
+
+            limiter.Reset();
+            postMeter.Reset();
+            var pcm24Info = new AudioStreamInfo { SampleRate = sampleRate, Channels = 2, BitsPerSample = 24 };
+            byte[] block24 = new byte[blockFrames * 2 * 3];
+            for (int b = 0; b < 20; b++)
+            {
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    int frameIdx = b * blockFrames + i;
+                    int val = Math.Clamp((int)Math.Round(8388607.0 * Math.Sin(2.0 * Math.PI * 1000.0 * frameIdx / sampleRate)), -8388608, 8388607);
+                    block24[i * 6] = (byte)(val & 0xFF);
+                    block24[i * 6 + 1] = (byte)((val >> 8) & 0xFF);
+                    block24[i * 6 + 2] = (byte)((val >> 16) & 0xFF);
+                    block24[i * 6 + 3] = block24[i * 6];
+                    block24[i * 6 + 4] = block24[i * 6 + 1];
+                    block24[i * 6 + 5] = block24[i * 6 + 2];
+                }
+
+                limiter.ProcessBlock(block24, blockFrames, pcm24Info);
+
+                if (b >= 5)
+                {
+                    for (int i = 0; i < blockFrames; i++)
+                    {
+                        int outL = ((block24[i * 6 + 2] << 24) | (block24[i * 6 + 1] << 16) | (block24[i * 6] << 8)) >> 8;
+                        int outR = ((block24[i * 6 + 5] << 24) | (block24[i * 6 + 4] << 16) | (block24[i * 6 + 3] << 8)) >> 8;
+                        Assert(Math.Abs(outL) <= 7800000 && Math.Abs(outR) <= 7800000,
+                            $"24-bit PCM output exceeded safe ceiling at block {b}, frame {i}: L={outL}, R={outR}");
+                    }
+                }
+                postMeter.ProcessBlock(block24, blockFrames, pcm24Info);
+            }
+            Assert(postMeter.TruePeakL < 1.0f && !postMeter.IsClipping,
+                $"24-bit PCM post-limiter TruePeakL should be < 1.0f without clipping, got {postMeter.TruePeakL:F4}");
+
+            // (e) DC-offset removal test: feed 0.5f DC + 0.2f sine wave and verify DC mean decays toward 0
+            limiter.Reset();
+            double sumOutTail = 0.0;
+            int tailCount = 0;
+            for (int b = 0; b < 100; b++) // 1.0s
+            {
+                for (int i = 0; i < blockFrames; i++)
+                {
+                    int frameIdx = b * blockFrames + i;
+                    float s = 0.5f + 0.2f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * frameIdx / sampleRate);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+
+                limiter.ProcessBlock(block, blockFrames, floatInfo);
+
+                if (b >= 75) // last 0.25s = integer number of 1 kHz cycles
+                {
+                    for (int i = 0; i < blockFrames; i++)
+                    {
+                        sumOutTail += BitConverter.ToSingle(block, i * 8);
+                        tailCount++;
+                    }
+                }
+            }
+
+            double dcMean = Math.Abs(sumOutTail / tailCount);
+            Assert(dcMean < 0.01, $"DC-blocker should decay 0.5f DC offset toward 0, got mean={dcMean:F6}");
+        }
+
+        private static void TestAudioTruePeakMeterRightChannelSymmetry()
+        {
+            var info = new AudioStreamInfo { SampleRate = 48000, Channels = 2, BitsPerSample = 32 };
+            int frames = 48;
+            byte[] raw = new byte[frames * 2 * 4];
+
+            // 1. Identical L and R fs/4 ISP signal -> TruePeakL and TruePeakR must match identically
+            for (int i = 0; i < frames; i++)
+            {
+                float s = ((i / 2) % 2 == 0) ? 0.7071f : -0.7071f;
+                BitConverter.TryWriteBytes(raw.AsSpan(i * 8, 4), s);
+                BitConverter.TryWriteBytes(raw.AsSpan(i * 8 + 4, 4), s);
+            }
+
+            var symMeter = new AudioTruePeakMeter();
+            symMeter.ProcessBlock(raw, frames, info);
+            Assert(Math.Abs(symMeter.SamplePeakL - symMeter.SamplePeakR) < 1e-6f,
+                $"SamplePeak L/R mismatch: L={symMeter.SamplePeakL}, R={symMeter.SamplePeakR}");
+            Assert(Math.Abs(symMeter.TruePeakL - symMeter.TruePeakR) < 1e-6f,
+                $"TruePeak L/R mismatch on identical stereo signal: L={symMeter.TruePeakL}, R={symMeter.TruePeakR}");
+            Assert(symMeter.TruePeakR > symMeter.SamplePeakR,
+                $"Right channel TruePeak ({symMeter.TruePeakR:F4}) must exceed SamplePeak ({symMeter.SamplePeakR:F4})");
+
+            // 2. fs/4 ISP pattern on Right channel alone with Left silent (confirms valR fix)
+            byte[] rightOnlyRaw = new byte[frames * 2 * 4];
+            byte[] leftOnlyRaw = new byte[frames * 2 * 4];
+            for (int i = 0; i < frames; i++)
+            {
+                float s = ((i / 2) % 2 == 0) ? 0.88f : -0.88f;
+                BitConverter.TryWriteBytes(rightOnlyRaw.AsSpan(i * 8, 4), 0.0f);
+                BitConverter.TryWriteBytes(rightOnlyRaw.AsSpan(i * 8 + 4, 4), s);
+
+                BitConverter.TryWriteBytes(leftOnlyRaw.AsSpan(i * 8, 4), s);
+                BitConverter.TryWriteBytes(leftOnlyRaw.AsSpan(i * 8 + 4, 4), 0.0f);
+            }
+
+            var rightOnlyMeter = new AudioTruePeakMeter();
+            rightOnlyMeter.ProcessBlock(rightOnlyRaw, frames, info);
+
+            var leftOnlyMeter = new AudioTruePeakMeter();
+            leftOnlyMeter.ProcessBlock(leftOnlyRaw, frames, info);
+
+            Assert(rightOnlyMeter.SamplePeakL == 0f && rightOnlyMeter.TruePeakL == 0f,
+                $"Silent Left channel must stay 0, got SP={rightOnlyMeter.SamplePeakL}, TP={rightOnlyMeter.TruePeakL}");
+            Assert(rightOnlyMeter.TruePeakR > 1.0f && rightOnlyMeter.IsClipping,
+                $"Right-only fs/4 ISP (0.88f) must exceed 1.0 TruePeak and trigger IsClipping, got TP_R={rightOnlyMeter.TruePeakR:F4}");
+            Assert(Math.Abs(rightOnlyMeter.TruePeakR - leftOnlyMeter.TruePeakL) < 1e-6f,
+                $"Right-only TruePeakR ({rightOnlyMeter.TruePeakR:F6}) must match Left-only TruePeakL ({leftOnlyMeter.TruePeakL:F6})");
+        }
+
+        private static void TestWaveformAudioSamplerAndCapping()
+        {
+            const int sampleRate = 48000;
+            const int packetFrames = 480; // 10 ms per packet -> 2 packets per 20 ms slice
+            var info = new AudioStreamInfo { SampleRate = sampleRate, Channels = 2, BitsPerSample = 32 };
+            var sampler = new WaveformAudioSampler();
+            var history = new WaveformHistoryBuffer();
+            byte[] packet = new byte[packetFrames * 2 * 4];
+
+            // Feed 48,000 frames (1 second @ 48 kHz) in 100 x 480-frame packets
+            for (int p = 0; p < 100; p++)
+            {
+                bool injectClip = (p == 98); // slice 49 (packets 98 and 99)
+                for (int i = 0; i < packetFrames; i++)
+                {
+                    int frameIdx = p * packetFrames + i;
+                    float sL = 0.5f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * frameIdx / sampleRate);
+                    float sR = 0.25f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * frameIdx / sampleRate);
+                    if (injectClip && i == 100) sL = 1.05f;
+
+                    BitConverter.TryWriteBytes(packet.AsSpan(i * 8, 4), sL);
+                    BitConverter.TryWriteBytes(packet.AsSpan(i * 8 + 4, 4), sR);
+                }
+
+                float tpL = injectClip ? 1.05f : 0.5f;
+                sampler.ProcessBlock(packet, packetFrames, info, history, tpL, 0.25f, injectClip);
+            }
+
+            Assert(history.Count == 50, $"Expected exactly 50 slices for 1s @ 48kHz, got {history.Count}");
+            Assert(Math.Abs(history.TotalDurationSeconds - 1.0) < 1e-6,
+                $"Expected TotalDurationSeconds == 1.0, got {history.TotalDurationSeconds}");
+
+            var buckets = history.GetBuckets(50, 0); // 1:1 mapping: 50 slices -> 50 buckets
+            Assert(buckets.Length == 50, "Expected 50 buckets");
+
+            // Verify clean sine slice (slice 10)
+            double expectedRmsL = 0.5 / Math.Sqrt(2.0);
+            Assert(Math.Abs(buckets[10].MaxL - 0.5f) < 0.01f, $"Slice 10 MaxL should be ~0.5, got {buckets[10].MaxL}");
+            Assert(Math.Abs(buckets[10].MinL - (-0.5f)) < 0.01f, $"Slice 10 MinL should be ~-0.5, got {buckets[10].MinL}");
+            Assert(Math.Abs(buckets[10].RmsL - expectedRmsL) < 0.01f, $"Slice 10 RmsL should be ~{expectedRmsL:F4}, got {buckets[10].RmsL}");
+            Assert(!buckets[10].HasClipped, "Slice 10 should not have HasClipped set");
+
+            // Verify clipped slice (slice 49)
+            Assert(buckets[49].MaxL >= 1.0f, $"Slice 49 MaxL should preserve clip spike >= 1.0, got {buckets[49].MaxL}");
+            Assert(buckets[49].HasClipped, "Slice 49 must have HasClipped == true");
+
+            // Verify maxRetainedSlices cap during monitoring prevents unbounded growth
+            sampler.Reset();
+            history.Clear();
+            const int cap = 100;
+            byte[] slicePacket = new byte[960 * 2 * 4]; // 20 ms = 1 slice per call
+            for (int i = 0; i < 960; i++)
+            {
+                float s = 0.2f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * i / sampleRate);
+                BitConverter.TryWriteBytes(slicePacket.AsSpan(i * 8, 4), s);
+                BitConverter.TryWriteBytes(slicePacket.AsSpan(i * 8 + 4, 4), s);
+            }
+
+            for (int sIdx = 0; sIdx < 700; sIdx++)
+            {
+                sampler.ProcessBlock(slicePacket, 960, info, history, 0.2f, 0.2f, false, maxRetainedSlices: cap);
+                Assert(history.Count <= cap + 500,
+                    $"WaveformHistoryBuffer exceeded cap+500 ({cap + 500}) at slice {sIdx}: Count={history.Count}");
+            }
+
+            Assert(history.Count < 700 && history.Count >= cap,
+                $"After 700 slices with cap={cap}, Count should be trimmed below 700 and >= {cap}, got {history.Count}");
         }
     }
 }
