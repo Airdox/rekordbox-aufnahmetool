@@ -36,6 +36,7 @@ namespace DjStudio.Core.Audio
 
         private long lastProcessedTicks = 0;
         private long clippingUntilTicks = 0;
+        private bool lastBlockClipped = false;
 
         public float SamplePeakL { get { lock (syncRoot) return curSamplePeakL; } }
         public float SamplePeakR { get { lock (syncRoot) return curSamplePeakR; } }
@@ -46,6 +47,7 @@ namespace DjStudio.Core.Audio
         public double SamplePeakRightDbfs => ToDbfs(SamplePeakR);
         public double TruePeakLeftDbfs    => ToDbfs(TruePeakL);
         public double TruePeakRightDbfs   => ToDbfs(TruePeakR);
+        public bool LastBlockClipped      { get { lock (syncRoot) return lastBlockClipped; } }
 
         public bool IsClipping
         {
@@ -71,6 +73,7 @@ namespace DjStudio.Core.Audio
                 curTruePeakR = 0f;
                 clippingUntilTicks = 0;
                 lastProcessedTicks = 0;
+                lastBlockClipped = false;
             }
         }
 
@@ -87,7 +90,8 @@ namespace DjStudio.Core.Audio
             if (bits == 32)
             {
                 int step = channels * 4;
-                for (int i = 0; i <= raw.Length - step; i += step)
+                int limit = Math.Min(raw.Length, numFrames * step) - step;
+                for (int i = 0; i <= limit; i += step)
                 {
                     float sL = BitConverter.ToSingle(raw, i);
                     float sR = channels > 1 ? BitConverter.ToSingle(raw, i + 4) : sL;
@@ -97,8 +101,9 @@ namespace DjStudio.Core.Audio
             else if (bits == 16)
             {
                 int step = channels * 2;
+                int limit = Math.Min(raw.Length, numFrames * step) - step;
                 const float norm16 = 1f / 32768f;
-                for (int i = 0; i <= raw.Length - step; i += step)
+                for (int i = 0; i <= limit; i += step)
                 {
                     float sL = BitConverter.ToInt16(raw, i) * norm16;
                     float sR = channels > 1 ? BitConverter.ToInt16(raw, i + 2) * norm16 : sL;
@@ -108,8 +113,9 @@ namespace DjStudio.Core.Audio
             else if (bits == 24)
             {
                 int step = channels * 3;
+                int limit = Math.Min(raw.Length, numFrames * step) - step;
                 const float norm24 = 1f / 8388608f;
-                for (int i = 0; i <= raw.Length - step; i += step)
+                for (int i = 0; i <= limit; i += step)
                 {
                     int rawL = (raw[i + 2] << 24) | (raw[i + 1] << 16) | (raw[i] << 8);
                     float sL = (rawL >> 8) * norm24;
@@ -137,7 +143,9 @@ namespace DjStudio.Core.Audio
                 curTruePeakR   = Math.Max(maxTpR, curTruePeakR * decayFactor);
 
                 // Clipping condition: Sample Peak >= 0.999 (-0.01 dBFS) OR True Peak >= 1.000 (0.0 dBFS ISP)
-                if (maxSpL >= 0.999f || maxSpR >= 0.999f || maxTpL >= 1.000f || maxTpR >= 1.000f)
+                bool blockClipped = maxSpL >= 0.999f || maxSpR >= 0.999f || maxTpL >= 1.000f || maxTpR >= 1.000f;
+                lastBlockClipped = blockClipped;
+                if (blockClipped)
                 {
                     clippingUntilTicks = now + 2000; // 2-second latch
                 }
@@ -168,7 +176,7 @@ namespace DjStudio.Core.Audio
                 float valR = histR[idx];
 
                 y0L += P0[k] * valL; y1L += P1[k] * valL; y2L += P2[k] * valL; y3L += P3[k] * valL;
-                y0R += P0[k] * valL; y1R += P1[k] * valL; y2R += P2[k] * valL; y3R += P3[k] * valR;
+                y0R += P0[k] * valR; y1R += P1[k] * valR; y2R += P2[k] * valR; y3R += P3[k] * valR;
             }
 
             histPos = (histPos + 1) % FilterTaps;

@@ -70,6 +70,7 @@ namespace DjStudio.Core.Session
         private readonly AudibilityFsm tracklistFsm = new AudibilityFsm();
         private readonly object tracklistLock = new object();
 
+        private readonly AutoResetEvent packetAvailableEvent = new AutoResetEvent(false);
         private WasapiCaptureEngine audioEngine;
         private Flx4MidiEngine midiEngine;
         private ResilientWavWriter wavWriter;
@@ -102,6 +103,20 @@ namespace DjStudio.Core.Session
         public float TruePeakRight => audioEngine?.TruePeakRight ?? 0f;
         public bool IsClipping => audioEngine?.IsClipping ?? false;
 
+        // Lookahead True-Peak Limiter (prevents clipping before recording)
+        public bool LimiterEnabled
+        {
+            get => audioEngine?.Limiter.Enabled ?? true;
+            set { if (audioEngine != null) audioEngine.Limiter.Enabled = value; }
+        }
+        public double LimiterCeilingDbfs
+        {
+            get => audioEngine?.Limiter.CeilingDbfs ?? -1.0;
+            set { if (audioEngine != null) audioEngine.Limiter.CeilingDbfs = value; }
+        }
+        public double LimiterGainReductionDb => audioEngine?.Limiter.GainReductionDb ?? 0.0;
+        public bool IsLimiting => audioEngine?.Limiter.IsLimiting ?? false;
+
         private readonly WaveformHistoryBuffer waveformHistory = new WaveformHistoryBuffer();
         public WaveformHistoryBuffer WaveformHistory => waveformHistory;
         public double Channel1Fader => deck1Metadata?.ChannelFader ?? midiParser.Channel1Normalized;
@@ -116,6 +131,8 @@ namespace DjStudio.Core.Session
         public RecordingSession()
         {
             audioEngine = new WasapiCaptureEngine(ringBuffer);
+            audioEngine.WaveformHistory = waveformHistory;
+            audioEngine.SetPacketSignal(packetAvailableEvent);
             audioEngine.OnError += err => { LastError = err; };
             midiEngine = new Flx4MidiEngine(midiParser);
             midiEngine.OnError += err => { LastError = err; };
@@ -136,6 +153,8 @@ namespace DjStudio.Core.Session
             if (audioEngine.IsRunning) return true;
             try
             {
+                audioEngine.CaptureToRingBuffer = false;
+                audioEngine.PauseWaveform = false;
                 audioEngine.Start(audioEndpoint, isCaptureFlow);
                 return true;
             }
@@ -179,6 +198,8 @@ namespace DjStudio.Core.Session
                 audioEngine.Stop();
                 ringBuffer.Reset();
                 waveformHistory.Clear();
+                audioEngine.CaptureToRingBuffer = true;
+                audioEngine.PauseWaveform = false;
                 audioEngine.Start(audioEndpoint, isCaptureFlow);
                 for (int waited = 0; audioEngine.StreamInfo == null && audioEngine.IsRunning && waited < 1000; waited += 20)
                 {
@@ -242,6 +263,7 @@ namespace DjStudio.Core.Session
             if (isRecording && !isPaused)
             {
                 isPaused = true;
+                if (audioEngine != null) audioEngine.PauseWaveform = true;
             }
         }
 
@@ -250,6 +272,7 @@ namespace DjStudio.Core.Session
             if (isRecording && isPaused)
             {
                 isPaused = false;
+                if (audioEngine != null) audioEngine.PauseWaveform = false;
             }
         }
 
@@ -305,7 +328,10 @@ namespace DjStudio.Core.Session
         {
             if (!isRecording) return new RecordingFinalizedEventArgs("Keine Aufnahme aktiv.");
             audioEngine.Stop();
+            audioEngine.CaptureToRingBuffer = false;
+            audioEngine.PauseWaveform = false;
             isRecording = false;
+            packetAvailableEvent.Set();
 
             if (diskWriterThread != null && diskWriterThread.IsAlive)
             {
@@ -392,7 +418,7 @@ namespace DjStudio.Core.Session
                 }
                 else
                 {
-                    Thread.Sleep(10);
+                    packetAvailableEvent.WaitOne(150);
                 }
 
                 // Advance FSM with current recording audio time
@@ -422,6 +448,7 @@ namespace DjStudio.Core.Session
             audioEngine?.Dispose();
             midiEngine?.Dispose();
             wavWriter?.Dispose();
+            packetAvailableEvent.Dispose();
         }
     }
 }

@@ -50,6 +50,23 @@ namespace DjStudio.Core.Audio
         private readonly AudioTruePeakMeter truePeakMeter = new AudioTruePeakMeter();
         public AudioTruePeakMeter Meter => truePeakMeter;
 
+        private readonly AudioLimiter limiter = new AudioLimiter(-1.0);
+        public AudioLimiter Limiter => limiter;
+
+        private readonly WaveformAudioSampler waveformSampler = new WaveformAudioSampler();
+        private byte[] monitorScratchBuffer = Array.Empty<byte>();
+        private AutoResetEvent packetEnqueuedSignal;
+
+        public WaveformHistoryBuffer WaveformHistory { get; set; }
+        public bool CaptureToRingBuffer { get; set; } = true;
+        public bool PauseWaveform { get; set; } = false;
+        public int MaxMonitoringWaveformSlices { get; set; } = 18000;
+
+        public void SetPacketSignal(AutoResetEvent signal)
+        {
+            packetEnqueuedSignal = signal;
+        }
+
         // Sample Peak (linear & dBFS-SP)
         public float PeakLeft => truePeakMeter.SamplePeakL;
         public float PeakRight => truePeakMeter.SamplePeakR;
@@ -257,6 +274,8 @@ namespace DjStudio.Core.Audio
             stopEvent = null;
             workerThread = null;
             truePeakMeter.Reset();
+            limiter.Reset();
+            waveformSampler.Reset();
             OnStopped?.Invoke();
         }
 
@@ -345,7 +364,20 @@ namespace DjStudio.Core.Audio
                 if (hr < 0) break;
 
                 int byteCount = checked((int)(numFrames * blockAlign));
-                byte[] raw = new byte[byteCount];
+                bool enqueue = CaptureToRingBuffer;
+                byte[] raw;
+                if (enqueue)
+                {
+                    raw = new byte[byteCount];
+                }
+                else
+                {
+                    if (monitorScratchBuffer.Length < byteCount)
+                    {
+                        monitorScratchBuffer = new byte[byteCount];
+                    }
+                    raw = monitorScratchBuffer;
+                }
 
                 if ((flags & 0x2) != 0) // Silent flag
                 {
@@ -358,14 +390,37 @@ namespace DjStudio.Core.Audio
 
                 capture.ReleaseBuffer(numFrames);
 
+                // 1. Apply lookahead True-Peak Limiter BEFORE metering, waveform, and disk recording
+                limiter.ProcessBlock(raw, (int)numFrames, StreamInfo);
+
+                // 2. Measure post-limiter True Peak & Sample Peak
                 truePeakMeter.ProcessBlock(raw, (int)numFrames, StreamInfo);
 
-                var packet = new AudioPacket(raw, (int)numFrames, (long)qpc, devPos, flags);
-                ringBuffer.TryEnqueue(packet);
+                // 3. Feed audio-clock-locked 20ms waveform slices directly from capture thread
+                var wf = WaveformHistory;
+                if (wf != null && !PauseWaveform)
+                {
+                    waveformSampler.ProcessBlock(
+                        raw, (int)numFrames, StreamInfo, wf,
+                        truePeakMeter.TruePeakL, truePeakMeter.TruePeakR,
+                        truePeakMeter.LastBlockClipped,
+                        enqueue ? 0 : MaxMonitoringWaveformSlices);
+                }
+
+                if (enqueue)
+                {
+                    var packet = new AudioPacket(raw, (int)numFrames, (long)qpc, devPos, flags);
+                    ringBuffer.TryEnqueue(packet);
+                    packetEnqueuedSignal?.Set();
+                    if (packet.IsDiscontinuity) TotalDiscontinuities++;
+                }
+                else if ((flags & 0x1) != 0)
+                {
+                    TotalDiscontinuities++;
+                }
 
                 TotalFrames += numFrames;
                 TotalPackets++;
-                if (packet.IsDiscontinuity) TotalDiscontinuities++;
                 if ((flags & 0x4) != 0) TotalTimestampErrors++;
             }
         }

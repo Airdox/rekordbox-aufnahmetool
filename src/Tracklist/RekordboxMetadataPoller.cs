@@ -10,6 +10,9 @@ namespace DjStudio.Core.Tracklist
 {
     public sealed class RekordboxMetadataPoller : IDisposable
     {
+        private static readonly Regex TitleSplitRegex = new Regex(@"^(.+?)(?:\s{2,}|\s+-\s+)(.+)$", RegexOptions.Compiled);
+        private static readonly Regex PercentRegex = new Regex(@"(\d+)\s*%", RegexOptions.Compiled);
+
         private sealed class DeckControls
         {
             public AutomationElement Title, Artist, Seconds, Tenths, Fader;
@@ -55,14 +58,14 @@ namespace DjStudio.Core.Tracklist
                     if (now >= scanAgain)
                     {
                         var handle = FindRekordboxWindow();
-                        if (handle != currentWindow || decks.Count != 2)
+                        if (handle != currentWindow || (handle != IntPtr.Zero && decks.Count != 2))
                         {
                             currentWindow = handle;
                             decks.Clear();
                             crossfader = null;
                             if (handle != IntPtr.Zero) Discover(handle, decks, out crossfader);
                         }
-                        scanAgain = now + 1500;
+                        scanAgain = now + (handle == IntPtr.Zero ? 3000 : 1800);
                     }
                     if (decks.Count == 2)
                     {
@@ -75,7 +78,7 @@ namespace DjStudio.Core.Tracklist
                             string artist = deck.Artist.Current.Name;
                             if (string.IsNullOrWhiteSpace(artist) && !string.IsNullOrWhiteSpace(title))
                             {
-                                var splitMatch = Regex.Match(title, @"^(.+?)(?:\s{2,}|\s+-\s+)(.+)$");
+                                var splitMatch = TitleSplitRegex.Match(title);
                                 if (splitMatch.Success)
                                 {
                                     artist = splitMatch.Groups[1].Value.Trim();
@@ -121,9 +124,9 @@ namespace DjStudio.Core.Tracklist
                 {
                     currentWindow = IntPtr.Zero;
                     decks.Clear();
-                    scanAgain = now + 900;
+                    scanAgain = now + 1500;
                 }
-                Thread.Sleep(350);
+                Thread.Sleep(currentWindow == IntPtr.Zero ? 600 : 350);
             }
         }
 
@@ -142,13 +145,15 @@ namespace DjStudio.Core.Tracklist
 
         private static IntPtr FindRekordboxWindow()
         {
-            var pids = new HashSet<uint>();
-            foreach (var process in Process.GetProcessesByName("rekordbox"))
+            var processes = Process.GetProcessesByName("rekordbox");
+            if (processes.Length == 0) return IntPtr.Zero;
+
+            var pids = new HashSet<uint>(processes.Length);
+            foreach (var process in processes)
             {
                 pids.Add((uint)process.Id);
                 process.Dispose();
             }
-            if (pids.Count == 0) return IntPtr.Zero;
 
             IntPtr found = IntPtr.Zero;
             var sb = new System.Text.StringBuilder(256);
@@ -238,7 +243,7 @@ namespace DjStudio.Core.Tracklist
                     return Math.Clamp((range.Value - range.Minimum) / (range.Maximum - range.Minimum), 0, 1);
             }
             string text = element.Current.Name;
-            var match = Regex.Match(text ?? "", @"(\d+)\s*%");
+            var match = PercentRegex.Match(text ?? "");
             if (match.Success && int.TryParse(match.Groups[1].Value, out int percent))
                 return Math.Clamp(percent / 100.0, 0, 1);
             return null;
