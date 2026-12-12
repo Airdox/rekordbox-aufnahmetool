@@ -53,6 +53,9 @@ namespace DjStudio.Core.Audio
         private readonly AudioLimiter limiter = new AudioLimiter(-1.0);
         public AudioLimiter Limiter => limiter;
 
+        private readonly RealtimeTelemetryAnalyzer telemetry = new RealtimeTelemetryAnalyzer();
+        public RealtimeTelemetryAnalyzer Telemetry => telemetry;
+
         private readonly WaveformAudioSampler waveformSampler = new WaveformAudioSampler();
         private byte[] monitorScratchBuffer = Array.Empty<byte>();
         private AutoResetEvent packetEnqueuedSignal;
@@ -396,6 +399,9 @@ namespace DjStudio.Core.Audio
                 // 2. Measure post-limiter True Peak & Sample Peak
                 truePeakMeter.ProcessBlock(raw, (int)numFrames, StreamInfo);
 
+                // 2b. Feed zero-alloc DSP telemetry (FFT, Vectorscope, ITU-R BS.1770-4 LUFS)
+                telemetry.PushBlock(raw, (int)numFrames, StreamInfo);
+
                 // 3. Feed audio-clock-locked 20ms waveform slices directly from capture thread
                 var wf = WaveformHistory;
                 if (wf != null && !PauseWaveform)
@@ -404,7 +410,8 @@ namespace DjStudio.Core.Audio
                         raw, (int)numFrames, StreamInfo, wf,
                         truePeakMeter.TruePeakL, truePeakMeter.TruePeakR,
                         truePeakMeter.LastBlockClipped,
-                        enqueue ? 0 : MaxMonitoringWaveformSlices);
+                        enqueue ? 0 : MaxMonitoringWaveformSlices,
+                        limiter.LastBlockGainReductionDb);
                 }
 
                 if (enqueue)

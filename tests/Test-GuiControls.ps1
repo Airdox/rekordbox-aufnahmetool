@@ -23,7 +23,11 @@ $requiredControls = @(
     "AudibilityStatusText", "TrackListView", "TrackCountText", "StatusMessageText", "DropoutText",
     "WaveformCanvas", "MuteOutputCheckBox", "ReExportButton", "TimeRulerCanvas",
     "Zoom15sButton", "Zoom30sButton", "Zoom60sButton", "Zoom3mButton", "ZoomAllButton",
-    "LimiterCheckBox", "LimiterStatusBadge", "LimiterStatusText"
+    "LimiterCheckBox", "LimiterStatusBadge", "LimiterStatusText",
+    "WaveformImage", "SpectrumImage", "VectorscopeImage", "MetersImage",
+    "PhaseTrackCanvas", "PhaseFillRect", "PhaseThumbBorder", "PhaseCorrelationText",
+    "MomentaryLufsText", "ShortTermLufsText", "IntegratedLufsText", "MeterGrText",
+    "Deck1TitleText", "Deck2TitleText", "Deck1PlayDot", "Deck2PlayDot", "StatusDot"
 )
 
 foreach ($c in $requiredControls) {

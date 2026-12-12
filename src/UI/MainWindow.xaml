@@ -1,32 +1,32 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="DJ Recording Studio · DDJ-FLX4 &amp; rekordbox Edition"
-        Height="740" Width="1120" MinHeight="580" MinWidth="880"
-        Background="#121214" Foreground="#F4F4F5"
+        Height="700" Width="1260" MinHeight="580" MinWidth="960"
+        Background="#090B10" Foreground="#F1F5F9"
         WindowStartupLocation="Manual">
 
     <Window.Resources>
         <!-- Global ToolTip & ContextMenu High-Contrast Dark Theme -->
         <Style TargetType="ToolTip">
-            <Setter Property="Background" Value="#27272A"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
-            <Setter Property="BorderBrush" Value="#52525B"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="11.5"/>
         </Style>
 
         <Style TargetType="ContextMenu">
-            <Setter Property="Background" Value="#27272A"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
-            <Setter Property="BorderBrush" Value="#52525B"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HasDropShadow" Value="True"/>
         </Style>
 
         <Style TargetType="MenuItem">
-            <Setter Property="Background" Value="#27272A"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -48,15 +48,67 @@
             </Setter>
         </Style>
 
-        <!-- High-Contrast Dark Button Template (no white Aero flash on hover or disabled) -->
+        <!-- Sleek Dark ScrollBar (eliminates bright Aero scrollbars in TrackListView / ComboBox) -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="#0B0F17"/>
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="MinWidth" Value="8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Track Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="#334155" CornerRadius="4" Margin="1"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Height" Value="8"/>
+                    <Setter Property="MinHeight" Value="8"/>
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="{TemplateBinding Background}">
+                                    <Track Name="PART_Track" IsDirectionReversed="False">
+                                        <Track.Thumb>
+                                            <Thumb>
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Border Background="#334155" CornerRadius="4" Margin="1"/>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- High-Contrast Dark Studio Button Template -->
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#27272A"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
-            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -73,16 +125,16 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#3F3F46"/>
-                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#06B6D4"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#273549"/>
+                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#22D3EE"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#52525B"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#334155"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#1B1B1F"/>
-                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#27272A"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#131926"/>
+                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#1E293B"/>
                                 <Setter Property="Foreground" Value="#9CA3AF"/>
                                 <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
@@ -97,9 +149,9 @@
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="BorderBrush" Value="#EF4444"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="18,9"/>
+            <Setter Property="Padding" Value="14,7"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -125,7 +177,7 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="BtnBorder" Property="Background" Value="#451A1A"/>
                                 <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#7F1D1D"/>
-                                <Setter Property="Foreground" Value="#D4D4D8"/>
+                                <Setter Property="Foreground" Value="#9CA3AF"/>
                                 <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -135,13 +187,13 @@
         </Style>
 
         <Style x:Key="StopButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#3F3F46"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#52525B"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="18,9"/>
+            <Setter Property="Padding" Value="12,7"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -158,15 +210,15 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#52525B"/>
-                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#E4E4E7"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#334155"/>
+                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#E2E8F0"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#27272A"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#0F172A"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#1B1B1F"/>
-                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#27272A"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#131926"/>
+                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#1E293B"/>
                                 <Setter Property="Foreground" Value="#9CA3AF"/>
                                 <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
@@ -178,17 +230,17 @@
 
         <!-- High-Contrast Dark CheckBox -->
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Name="Box" Width="15" Height="15" CornerRadius="3"
-                                    Background="#27272A" BorderBrush="#52525B" BorderThickness="1"
-                                    Margin="0,0,7,0" VerticalAlignment="Center">
-                                <Path Name="CheckMark" Data="M 2 7 L 6 11 L 12 3"
-                                      Stroke="#FFFFFF" StrokeThickness="2" Visibility="Collapsed"/>
+                            <Border Name="Box" Width="14" Height="14" CornerRadius="3"
+                                    Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                    Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Path Name="CheckMark" Data="M 2 6.5 L 5.5 10 L 11 2.5"
+                                      Stroke="#FFFFFF" StrokeThickness="1.8" Visibility="Collapsed"/>
                             </Border>
                             <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </StackPanel>
@@ -202,8 +254,8 @@
                                 <Setter TargetName="Box" Property="BorderBrush" Value="#22D3EE"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Box" Property="Background" Value="#1B1B1F"/>
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#27272A"/>
+                                <Setter TargetName="Box" Property="Background" Value="#131926"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#1E293B"/>
                                 <Setter Property="Foreground" Value="#9CA3AF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -216,14 +268,14 @@
         <Style TargetType="ComboBox">
             <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="OverridesDefaultStyle" Value="True"/>
-            <Setter Property="Background" Value="#27272A"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
-            <Setter Property="BorderBrush" Value="#52525B"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto"/>
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
-            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Padding" Value="8,3"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
@@ -241,15 +293,15 @@
                                                 Background="{TemplateBinding Background}"
                                                 BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                                CornerRadius="4">
+                                                CornerRadius="5">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="24"/>
+                                                    <ColumnDefinition Width="22"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Path Name="Arrow"
                                                       Grid.Column="1"
-                                                      Fill="#D4D4D8"
+                                                      Fill="#CBD5E1"
                                                       HorizontalAlignment="Center"
                                                       VerticalAlignment="Center"
                                                       Data="M 0 0 L 4 4 L 8 0 Z"/>
@@ -257,8 +309,8 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Border" Property="BorderBrush" Value="#06B6D4"/>
-                                                <Setter TargetName="Border" Property="Background" Value="#3F3F46"/>
+                                                <Setter TargetName="Border" Property="BorderBrush" Value="#22D3EE"/>
+                                                <Setter TargetName="Border" Property="Background" Value="#273549"/>
                                                 <Setter TargetName="Arrow" Property="Fill" Value="#FFFFFF"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
@@ -271,7 +323,7 @@
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                               TextElement.Foreground="{TemplateBinding Foreground}"
-                                              Margin="10,0,26,0"
+                                              Margin="9,0,24,0"
                                               VerticalAlignment="Center"
                                               HorizontalAlignment="Left"/>
                             <Popup Name="Popup"
@@ -285,11 +337,11 @@
                                       MinWidth="{TemplateBinding ActualWidth}"
                                       MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <Border Name="DropDownBorder"
-                                            Background="#27272A"
-                                            BorderBrush="#52525B"
+                                            Background="#1E293B"
+                                            BorderBrush="#334155"
                                             BorderThickness="1"
-                                            CornerRadius="4">
-                                        <ScrollViewer Margin="4,4,4,4" SnapsToDevicePixels="True">
+                                            CornerRadius="5">
+                                        <ScrollViewer Margin="4" SnapsToDevicePixels="True">
                                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
                                         </ScrollViewer>
                                     </Border>
@@ -301,8 +353,8 @@
                                 <Setter TargetName="DropDownBorder" Property="MinHeight" Value="60"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Background" Value="#1B1B1F"/>
-                                <Setter Property="BorderBrush" Value="#27272A"/>
+                                <Setter Property="Background" Value="#131926"/>
+                                <Setter Property="BorderBrush" Value="#1E293B"/>
                                 <Setter Property="Foreground" Value="#9CA3AF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -312,9 +364,9 @@
             <Setter Property="ItemContainerStyle">
                 <Setter.Value>
                     <Style TargetType="ComboBoxItem">
-                        <Setter Property="Background" Value="#27272A"/>
-                        <Setter Property="Foreground" Value="#F4F4F5"/>
-                        <Setter Property="Padding" Value="8,6"/>
+                        <Setter Property="Background" Value="#1E293B"/>
+                        <Setter Property="Foreground" Value="#F1F5F9"/>
+                        <Setter Property="Padding" Value="8,5"/>
                         <Setter Property="BorderThickness" Value="0"/>
                         <Setter Property="Template">
                             <Setter.Value>
@@ -324,7 +376,7 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsHighlighted" Value="True">
-                                            <Setter TargetName="ItemBd" Property="Background" Value="#3F3F46"/>
+                                            <Setter TargetName="ItemBd" Property="Background" Value="#334155"/>
                                             <Setter Property="Foreground" Value="#FFFFFF"/>
                                         </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
@@ -341,9 +393,9 @@
         </Style>
 
         <Style TargetType="ComboBoxItem">
-            <Setter Property="Background" Value="#27272A"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
-            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Padding" Value="8,5"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
@@ -352,7 +404,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="ItemBd" Property="Background" Value="#3F3F46"/>
+                                <Setter TargetName="ItemBd" Property="Background" Value="#334155"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
@@ -365,15 +417,15 @@
             </Setter>
         </Style>
 
-        <!-- High-Contrast Dark GridViewColumnHeader & ListViewItem (fixes glaring white header bar!) -->
+        <!-- High-Contrast Dark GridViewColumnHeader & ListViewItem -->
         <Style TargetType="GridViewColumnHeader">
-            <Setter Property="Background" Value="#202026"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
-            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="Background" Value="#161D2E"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="BorderBrush" Value="#1E293B"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
-            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="Padding" Value="8,5"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -389,7 +441,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="HdrBorder" Property="Background" Value="#2E2E36"/>
+                                <Setter TargetName="HdrBorder" Property="Background" Value="#1E293B"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -399,11 +451,12 @@
         </Style>
 
         <Style TargetType="ListViewItem">
-            <Setter Property="Background" Value="#121214"/>
-            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="Background" Value="#0D111A"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
-            <Setter Property="BorderBrush" Value="#202026"/>
-            <Setter Property="Padding" Value="4,5"/>
+            <Setter Property="BorderBrush" Value="#1E293B"/>
+            <Setter Property="Padding" Value="4,4"/>
+            <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListViewItem">
@@ -416,7 +469,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RowBorder" Property="Background" Value="#27272A"/>
+                                <Setter TargetName="RowBorder" Property="Background" Value="#1E293B"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
@@ -428,133 +481,189 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Sleek Vertical Studio Fader ProgressBar -->
+        <Style x:Key="VerticalFaderBarStyle" TargetType="ProgressBar">
+            <Setter Property="Orientation" Value="Vertical"/>
+            <Setter Property="Background" Value="#0B0F17"/>
+            <Setter Property="Foreground" Value="#22D3EE"/>
+            <Setter Property="BorderBrush" Value="#1E293B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="3" Padding="2">
+                            <Grid Name="PART_Track">
+                                <Grid.LayoutTransform>
+                                    <RotateTransform Angle="-90"/>
+                                </Grid.LayoutTransform>
+                                <Border Name="PART_Indicator"
+                                        Background="{TemplateBinding Foreground}"
+                                        CornerRadius="2"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sleek Horizontal Studio Bar -->
+        <Style x:Key="HorizontalDarkBarStyle" TargetType="ProgressBar">
+            <Setter Property="Background" Value="#0B0F17"/>
+            <Setter Property="Foreground" Value="#22D3EE"/>
+            <Setter Property="BorderBrush" Value="#1E293B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="2">
+                            <Grid Name="PART_Track">
+                                <Border Name="PART_Indicator"
+                                        Background="{TemplateBinding Foreground}"
+                                        CornerRadius="2"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid Margin="14,12,14,12" Background="#121214">
+    <Grid Margin="12,10,12,8" Background="#090B10">
         <Grid.RowDefinitions>
-            <!-- 0: Header & Audio Settings -->
+            <!-- Row 0: Sleek Command & Transport Deck -->
             <RowDefinition Height="Auto"/>
-            <!-- 1: Transport Controls & Recording Time -->
-            <RowDefinition Height="Auto"/>
-            <!-- 2: Large High-Resolution Waveform & Peak Monitoring Card -->
-            <RowDefinition Height="Auto"/>
-            <!-- 3: Faders & Audibility Monitor -->
-            <RowDefinition Height="Auto"/>
-            <!-- 4: Live Tracklist Panel -->
-            <RowDefinition Height="*" MinHeight="120"/>
-            <!-- 5: Statusbar Footer -->
+            <!-- Row 1: Hero 3-Band RGB Spectral Waveform + Limiter GR Ribbon + Track Pins -->
+            <RowDefinition Height="1.28*" MinHeight="132"/>
+            <!-- Row 2: 3-Column Studio Telemetry Suite -->
+            <RowDefinition Height="162"/>
+            <!-- Row 3: Bottom Interactive Split (Live Deck Stage + Automatische Tracklist) -->
+            <RowDefinition Height="1.00*" MinHeight="118"/>
+            <!-- Row 4: Compact Studio Footer -->
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- HEADER: Title, Action Buttons & Audio Settings (2 clean responsive sub-rows, zero overlap) -->
-        <Border Grid.Row="0" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+        <!-- ROW 0: COMMAND & TRANSPORT DECK -->
+        <Border Grid.Row="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Sub-row 0: Branding + Action Buttons -->
-                <Grid Grid.Row="0" Margin="0,0,0,8">
+                <!-- Sub-row 0: Studio Branding + Glowing Timer/Disk + Transport -->
+                <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
+                    <!-- Branding -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="🎧" FontSize="22" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                        <StackPanel>
-                            <TextBlock Text="DJ RECORDING STUDIO" FontSize="15" FontWeight="Bold" Foreground="#22D3EE"/>
-                            <TextBlock Text="rekordbox &amp; DDJ-FLX4 Windows Suite" FontSize="11" Foreground="#A1A1AA"/>
+                        <Border Width="32" Height="32" CornerRadius="7" Background="#0B0F17" BorderBrush="#22D3EE" BorderThickness="1" Margin="0,0,10,0">
+                            <Path Data="M 4 16 L 8 16 L 10 9 L 13 23 L 16 6 L 19 25 L 22 12 L 24 16 L 28 16"
+                                  Stroke="#22D3EE" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="DJ RECORDING STUDIO" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC"/>
+                            <TextBlock Text="rekordbox &amp; DDJ-FLX4 Edition" FontSize="10.5" Foreground="#94A3B8"/>
                         </StackPanel>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Name="ReExportButton" Content="💾 Aufnahme exportieren..." Margin="0,0,8,0" IsEnabled="False"
-                                ToolTip="Öffnet den Metadaten- &amp; Export-Dialog für die zuletzt beendete Aufnahme erneut."/>
-                        <Button Name="OpenFolderButton" Content="📁 Speicherort..." Margin="0,0,8,0"/>
-                        <Button Name="OpenEditorButton" Content="✂️ Mini-Editor"/>
+                    <!-- Centerpiece Glowing Clock & Disk Readout -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="AUFNAHMEDAUER" FontSize="9" FontWeight="Bold" Foreground="#64748B" HorizontalAlignment="Center"/>
+                            <TextBlock Name="TimeTextBlock" Text="00:00:00" FontSize="26" FontWeight="Bold" Foreground="#F8FAFC" FontFamily="Consolas, Segoe UI" Margin="0,-2,0,0">
+                                <TextBlock.Effect>
+                                    <DropShadowEffect Color="#22D3EE" BlurRadius="10" ShadowDepth="0" Opacity="0.32"/>
+                                </TextBlock.Effect>
+                            </TextBlock>
+                        </StackPanel>
+                        <Border Width="1" Height="28" Background="#1E293B" Margin="16,0"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="SPEICHERPLATZ" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
+                            <TextBlock Name="DiskSpaceTextBlock" Text="Frei: -- GiB" FontSize="11.5" FontWeight="SemiBold" Foreground="#10B981" FontFamily="Consolas, Segoe UI"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Tactile Transport Buttons -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Name="RecordButton" Style="{StaticResource RecordButtonStyle}" Content="● AUFNAHME" Width="122" Margin="0,0,6,0"/>
+                        <Button Name="PauseButton" Content="❚❚ PAUSE" Width="88" Margin="0,0,6,0" IsEnabled="False"/>
+                        <Button Name="StopButton" Style="{StaticResource StopButtonStyle}" Content="■ STOP" Width="84" IsEnabled="False"/>
                     </StackPanel>
                 </Grid>
 
-                <!-- Sub-row 1: Audio Source, Mute, Format & True-Peak Limiter -->
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*" MinWidth="180" MaxWidth="360"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                <!-- Sub-row 1: Audio Source, Mute, Format, Limiter & Tools -->
+                <Border Grid.Row="1" BorderBrush="#1E293B" BorderThickness="0,1,0,0" Margin="0,7,0,0" Padding="0,7,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*" MinWidth="145" MaxWidth="330"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0" Text="Audioquelle:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#D4D4D8" FontSize="12"/>
-                    <ComboBox Grid.Column="1" Name="EndpointComboBox" Height="28" VerticalContentAlignment="Center" Margin="0,0,14,0"/>
-                    <CheckBox Grid.Column="2" Name="MuteOutputCheckBox" Content="Ausgabe stummschalten"
-                              Foreground="#F4F4F5" FontSize="11" Margin="0,0,16,0" VerticalAlignment="Center"
-                              ToolTip="Schaltet den gewählten Loopback-Ausgang stumm. PC MASTER OUT in rekordbox bleibt aktiv."/>
+                        <TextBlock Grid.Column="0" Text="Quelle:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#94A3B8" FontSize="11"/>
+                        <ComboBox Grid.Column="1" Name="EndpointComboBox" Height="26" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
 
-                    <TextBlock Grid.Column="3" Text="Format:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#D4D4D8" FontSize="12"/>
-                    <ComboBox Grid.Column="4" Name="FormatComboBox" Width="116" Height="28" VerticalContentAlignment="Center" SelectedIndex="0" Margin="0,0,16,0">
-                        <ComboBoxItem Content="MP3 (192k)" Tag="mp3_192"/>
-                        <ComboBoxItem Content="MP3 (320k)" Tag="mp3_320"/>
-                        <ComboBoxItem Content="FLAC (24-bit)" Tag="flac"/>
-                        <ComboBoxItem Content="WAV (24-bit)" Tag="wav"/>
-                    </ComboBox>
+                        <CheckBox Grid.Column="2" Name="MuteOutputCheckBox" Content="Ausgabe stumm"
+                                  Foreground="#E2E8F0" FontSize="11" Margin="0,0,12,0" VerticalAlignment="Center"
+                                  ToolTip="Schaltet den gewählten Loopback-Ausgang stumm. PC MASTER OUT in rekordbox bleibt aktiv."/>
 
-                    <CheckBox Grid.Column="5" Name="LimiterCheckBox" Content="True-Peak Limiter (-1.0 dBTP)" IsChecked="True"
-                              Foreground="#F4F4F5" FontSize="11" VerticalAlignment="Center"
-                              ToolTip="Lookahead Brickwall-Limiter (ITU-R BS.1770 True Peak): Verhindert digitales Clipping und Inter-Sample Peaks bereits vor der Aufnahme."/>
-                </Grid>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Format:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#94A3B8" FontSize="11"/>
+                            <ComboBox Name="FormatComboBox" Width="114" Height="26" VerticalContentAlignment="Center" SelectedIndex="0">
+                                <ComboBoxItem Content="MP3 (192k)" Tag="mp3_192"/>
+                                <ComboBoxItem Content="MP3 (320k)" Tag="mp3_320"/>
+                                <ComboBoxItem Content="FLAC (24-bit)" Tag="flac"/>
+                                <ComboBoxItem Content="WAV (24-bit)" Tag="wav"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <CheckBox Grid.Column="4" Name="LimiterCheckBox" Content="Limiter -1.0 dBTP" IsChecked="True"
+                                  Foreground="#E2E8F0" FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0"
+                                  ToolTip="Lookahead Brickwall-Limiter (ITU-R BS.1770 True Peak): Verhindert digitales Clipping und Inter-Sample Peaks bereits vor der Aufnahme."/>
+
+                        <Border Grid.Column="5" Width="1" Background="#1E293B" Margin="2,2,10,2"/>
+
+                        <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Name="ReExportButton" Content="Export..." Padding="9,4" FontSize="11" Margin="0,0,6,0" IsEnabled="False"
+                                    ToolTip="Öffnet den Metadaten- &amp; Export-Dialog für die zuletzt beendete Aufnahme erneut."/>
+                            <Button Name="OpenFolderButton" Content="Speicherort..." Padding="9,4" FontSize="11" Margin="0,0,6,0"/>
+                            <Button Name="OpenEditorButton" Content="Mini-Editor" Padding="9,4" FontSize="11"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
             </Grid>
         </Border>
 
-        <!-- ROW 1: Transport & Time Controls -->
-        <Border Grid.Row="1" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Recording Time Display -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="AUFNAHMEDAUER" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,2"/>
-                        <TextBlock Name="TimeTextBlock" Text="00:00:00" FontSize="30" FontWeight="Bold" Foreground="#FFFFFF" FontFamily="Consolas, Segoe UI"/>
-                    </StackPanel>
-                    <Border Width="1" Background="#3F3F46" Margin="18,4,18,4"/>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="SPEICHERPLATZ" FontSize="11" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,2"/>
-                        <TextBlock Name="DiskSpaceTextBlock" Text="Frei: -- GiB" FontSize="12" FontWeight="SemiBold" Foreground="#34D399"/>
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- Transport Controls -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Name="RecordButton" Style="{StaticResource RecordButtonStyle}" Content="● AUFNAHME" Width="140" Margin="0,0,10,0"/>
-                    <Button Name="PauseButton" Content="❚❚ PAUSE" Width="105" Margin="0,0,10,0" IsEnabled="False"/>
-                    <Button Name="StopButton" Style="{StaticResource StopButtonStyle}" Content="■ STOP" Width="105" IsEnabled="False"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <!-- ROW 2: Dominant High-Resolution Waveform, Time-Ruler & Peak Monitoring Card -->
-        <Border Grid.Row="2" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+        <!-- ROW 1: HERO CENTERPIECE — 3-BAND RGB SPECTRAL WAVEFORM + LIMITER GR RIBBON + TRACK PINS -->
+        <Border Grid.Row="1" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,8">
             <Grid>
                 <Grid.RowDefinitions>
-                    <!-- Header row 1: Title, True Peak, Limiter Status & Clipping Badge -->
                     <RowDefinition Height="Auto"/>
-                    <!-- Header row 2: Zoom Selector + Stereo Level Meters -->
-                    <RowDefinition Height="Auto"/>
-                    <!-- Time-Ruler Canvas (20px) -->
-                    <RowDefinition Height="20"/>
-                    <!-- Large High-Resolution Waveform Canvas (145px) -->
-                    <RowDefinition Height="145"/>
+                    <RowDefinition Height="18"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Card Header: Title + True Peak + Limiter + Clipping -->
+                <!-- Card Header: Title + 3-Band Legend + Zoom Pills + True Peak + Limiter + Clipping -->
                 <Grid Grid.Row="0" Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -562,168 +671,464 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="WELLENFORM &amp; MONITORING" FontSize="11" FontWeight="Bold" Foreground="#E4E4E7"/>
-                        <TextBlock Text=" · L: Cyan / R: Emerald" FontSize="11" Foreground="#A1A1AA" Margin="4,0,8,0"/>
+                        <Ellipse Width="6" Height="6" Fill="#22D3EE" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="3-BAND RGB WELLENFORM" FontSize="10.5" FontWeight="Bold" Foreground="#E2E8F0" VerticalAlignment="Center"/>
+                        <TextBlock Text=" · BASS" FontSize="9.5" FontWeight="Bold" Foreground="#FB7185" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        <TextBlock Text=" / MID" FontSize="9.5" FontWeight="Bold" Foreground="#2DD4BF" VerticalAlignment="Center"/>
+                        <TextBlock Text=" / HIGH" FontSize="9.5" FontWeight="Bold" Foreground="#A78BFA" VerticalAlignment="Center"/>
+                        <TextBlock Text=" · GR RIBBON" FontSize="9.5" FontWeight="Bold" Foreground="#F59E0B" VerticalAlignment="Center" Margin="4,0,0,0"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="TRUE PEAK: " FontSize="11" FontWeight="Bold" Foreground="#A1A1AA" VerticalAlignment="Center"/>
-                        <TextBlock Name="PeakDbfsText" Text="L: -inf dBFS | R: -inf dBFS" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" FontFamily="Consolas, Segoe UI" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <Border Name="LimiterStatusBadge" Background="#1E293B" BorderBrush="#0E7490" BorderThickness="1" CornerRadius="4" Padding="8,2" Margin="0,0,6,0" VerticalAlignment="Center">
-                            <TextBlock Name="LimiterStatusText" Text="LIMITER: AKTIV (-1.0 dBTP)" FontSize="10" FontWeight="Bold" Foreground="#38BDF8"/>
+                        <!-- Zoom Pills -->
+                        <TextBlock Text="ZOOM:" FontSize="9.5" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <Button Name="Zoom15sButton" Content="15s" Padding="7,2" FontSize="10" Margin="0,0,3,0" Background="#1E293B" Foreground="#CBD5E1"/>
+                        <Button Name="Zoom30sButton" Content="30s" Padding="7,2" FontSize="10" Margin="0,0,3,0" Background="#1E293B" Foreground="#CBD5E1"/>
+                        <Button Name="Zoom60sButton" Content="60s" Padding="7,2" FontSize="10" Margin="0,0,3,0" Background="#0E7490" Foreground="#FFFFFF"/>
+                        <Button Name="Zoom3mButton"  Content="3m"  Padding="7,2" FontSize="10" Margin="0,0,3,0" Background="#1E293B" Foreground="#CBD5E1"/>
+                        <Button Name="ZoomAllButton" Content="Alles" Padding="7,2" FontSize="10" Background="#1E293B" Foreground="#CBD5E1"/>
+
+                        <Border Width="1" Height="14" Background="#1E293B" Margin="10,0"/>
+
+                        <TextBlock Text="TRUE PEAK: " FontSize="9.5" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
+                        <TextBlock Name="PeakDbfsText" Text="L: -inf | R: -inf dBFS" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8" FontFamily="Consolas, Segoe UI" VerticalAlignment="Center" Margin="0,0,8,0"/>
+
+                        <Border Name="LimiterStatusBadge" Background="#162235" BorderBrush="#0E7490" BorderThickness="1" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+                            <TextBlock Name="LimiterStatusText" Text="LIMITER: AKTIV (-1.0 dBTP)" FontSize="9.5" FontWeight="Bold" Foreground="#38BDF8"/>
                         </Border>
-                        <Border Name="ClippingIndicator" Background="#DC2626" CornerRadius="4" Padding="8,2" Visibility="Collapsed" VerticalAlignment="Center">
-                            <TextBlock Text="⚠ CLIPPING" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        <Border Name="ClippingIndicator" Background="#DC2626" CornerRadius="4" Padding="7,2" Margin="6,0,0,0" Visibility="Collapsed" VerticalAlignment="Center">
+                            <TextBlock Text="⚠ CLIPPING" FontSize="9.5" FontWeight="Bold" Foreground="#FFFFFF"/>
                         </Border>
                     </StackPanel>
                 </Grid>
 
-                <!-- Stereo Peak Meters L & R + Zoom Selector -->
-                <Grid Grid.Row="1" Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="14"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Meter L -->
-                    <Grid Grid.Column="0" VerticalAlignment="Center">
+                <!-- Time-Ruler Strip (18px) -->
+                <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1,1,1,0" CornerRadius="5,5,0,0">
+                    <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="30"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="52"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="L" FontSize="11" FontWeight="Bold" Foreground="#22D3EE" VerticalAlignment="Center"/>
-                        <ProgressBar Name="MeterLeftBar" Grid.Column="1" Height="8" Minimum="-60" Maximum="0" Value="-60" Foreground="#06B6D4" Background="#27272A" BorderThickness="0"/>
-                        <TextBlock Name="MeterLeftText" Grid.Column="2" Text="-inf dB" FontSize="10" Foreground="#D4D4D8" TextAlignment="Right" VerticalAlignment="Center"/>
+                        <Border Grid.Column="0" BorderBrush="#1E293B" BorderThickness="0,0,1,0">
+                            <TextBlock Text="dBFS" FontSize="7.5" FontFamily="Consolas, Segoe UI" Foreground="#64748B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Canvas Grid.Column="1" Name="TimeRulerCanvas" ClipToBounds="True"/>
+                    </Grid>
+                </Border>
+
+                <!-- 3-Band Spectral Waveform Viewport + Left dB Scale + Track Pin Overlay -->
+                <Border Grid.Row="2" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="0,0,5,5" ClipToBounds="True">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="30"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left dB Axis -->
+                        <Border Grid.Column="0" BorderBrush="#1E293B" BorderThickness="0,0,1,0" Padding="0,2,4,2">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="+6" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Row="1" Text="0" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="2" Text="-6" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="3" Text="-12" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="4" Text="-24" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="5" Text="-INF" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- WriteableBitmap Waveform + Transparent Track Pin Overlay -->
+                        <Grid Grid.Column="1">
+                            <Image Name="WaveformImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            <Canvas Name="WaveformCanvas" IsHitTestVisible="False" ClipToBounds="True"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ROW 2: 3-COLUMN STUDIO TELEMETRY SUITE -->
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.08*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="0.92*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="1.08*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Col 0: FFT SPEKTRUM -->
+            <Border Grid.Column="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="14"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,5">
+                        <TextBlock Text="FFT SPEKTRUM" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1"/>
+                        <TextBlock Text="20Hz–20kHz · PEAK HOLD" FontSize="9" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid>
 
-                    <!-- Meter R -->
-                    <Grid Grid.Column="2" VerticalAlignment="Center">
+                    <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" BorderBrush="#1E293B" BorderThickness="0,0,1,0" Padding="0,2,4,2">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="0dB" FontSize="7.5" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                                    <TextBlock Grid.Row="1" Text="-12" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Row="2" Text="-24" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Row="3" Text="-48" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Row="4" Text="-60" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                                </Grid>
+                            </Border>
+                            <Grid Grid.Column="1">
+                                <Image Name="SpectrumImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Frequency Scale -->
+                    <Grid Grid.Row="2" Margin="26,2,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="16"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="R" FontSize="11" FontWeight="Bold" Foreground="#34D399" VerticalAlignment="Center"/>
-                        <ProgressBar Name="MeterRightBar" Grid.Column="1" Height="8" Minimum="-60" Maximum="0" Value="-60" Foreground="#10B981" Background="#27272A" BorderThickness="0"/>
-                        <TextBlock Name="MeterRightText" Grid.Column="2" Text="-inf dB" FontSize="10" Foreground="#D4D4D8" TextAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="0" Text="20Hz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Left"/>
+                        <TextBlock Grid.Column="1" Text="100Hz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="500Hz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="1kHz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="5kHz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="20kHz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Col 1: STEREO VECTORSCOPE & PHASE -->
+            <Border Grid.Column="2" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="24"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,5">
+                        <TextBlock Text="STEREO VECTORSCOPE" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1"/>
+                        <TextBlock Text="M/S PHOSPHOR" FontSize="9" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid>
 
-                    <!-- Zoom Selector Buttons -->
-                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="ZOOM:" FontSize="10" FontWeight="Bold" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <Button Name="Zoom15sButton" Content="15s" Padding="8,2" FontSize="10" Margin="0,0,4,0" Background="#27272A" Foreground="#E4E4E7"/>
-                        <Button Name="Zoom30sButton" Content="30s" Padding="8,2" FontSize="10" Margin="0,0,4,0" Background="#27272A" Foreground="#E4E4E7"/>
-                        <Button Name="Zoom60sButton" Content="60s" Padding="8,2" FontSize="10" Margin="0,0,4,0" Background="#0E7490" Foreground="#FFFFFF"/>
-                        <Button Name="Zoom3mButton" Content="3m" Padding="8,2" FontSize="10" Margin="0,0,4,0" Background="#27272A" Foreground="#E4E4E7"/>
-                        <Button Name="ZoomAllButton" Content="Alles" Padding="8,2" FontSize="10" Background="#27272A" Foreground="#E4E4E7"/>
+                    <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                        <Grid>
+                            <Image Name="VectorscopeImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            <TextBlock Text="L" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,4,0,0" IsHitTestVisible="False"/>
+                            <TextBlock Text="R" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,8,0" IsHitTestVisible="False"/>
+                            <TextBlock Text="+M" FontSize="8" FontFamily="Consolas" Foreground="#475569" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Phase Correlation Meter -->
+                    <Grid Grid.Row="2" Margin="0,4,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="12"/>
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0">
+                            <TextBlock Text="PHASE CORRELATION" FontSize="8" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
+                            <TextBlock Name="PhaseCorrelationText" Text="0.00" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Foreground="#22D3EE" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="-1" FontSize="8" FontFamily="Consolas" Foreground="#64748B" VerticalAlignment="Center"/>
+                            <Grid Grid.Column="1" Margin="4,0">
+                                <Border Height="4" Background="#1E293B" CornerRadius="2" VerticalAlignment="Center"/>
+                                <Border Width="1" Height="8" Background="#475569" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Canvas Name="PhaseTrackCanvas" Height="10" ClipToBounds="False">
+                                    <Rectangle Name="PhaseFillRect" Height="4" Canvas.Top="3" Canvas.Left="0" Width="0" Fill="#22D3EE" RadiusX="2" RadiusY="2"/>
+                                    <Border Name="PhaseThumbBorder" Width="4" Height="10" CornerRadius="1.5" Background="#22D3EE" BorderBrush="#E0F2FE" BorderThickness="0.5" Canvas.Top="0" Canvas.Left="0"/>
+                                </Canvas>
+                            </Grid>
+                            <TextBlock Grid.Column="2" Text="+1" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Col 2: LOUDNESS & HEADROOM (BS.1770) -->
+            <Border Grid.Column="4" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,5">
+                        <TextBlock Text="LOUDNESS &amp; HEADROOM" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1"/>
+                        <TextBlock Text="BS.1770-4" FontSize="9" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="116"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Tabular Monospace LUFS + Compact Peak Readouts -->
+                        <Grid Grid.Column="0" Margin="0,0,8,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Margin="0,0,0,2">
+                                <TextBlock Text="MOMENTARY:" FontSize="8" FontWeight="Bold" Foreground="#64748B"/>
+                                <TextBlock Name="MomentaryLufsText" Text="--.- LUFS" FontSize="14.5" FontWeight="Bold" FontFamily="Consolas, Segoe UI" Foreground="#F8FAFC"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Margin="0,0,0,2">
+                                <TextBlock Text="SHORT-TERM:" FontSize="8" FontWeight="Bold" Foreground="#64748B"/>
+                                <TextBlock Name="ShortTermLufsText" Text="--.- LUFS" FontSize="12" FontWeight="Bold" FontFamily="Consolas, Segoe UI" Foreground="#CBD5E1"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Margin="0,0,0,2">
+                                <TextBlock Text="INTEGRATED:" FontSize="8" FontWeight="Bold" Foreground="#64748B"/>
+                                <TextBlock Name="IntegratedLufsText" Text="--.- LUFS" FontSize="12" FontWeight="Bold" FontFamily="Consolas, Segoe UI" Foreground="#22D3EE"/>
+                            </StackPanel>
+
+                            <!-- Compact Peak Bars & Numeric Readouts (Preserves MeterLeftBar / MeterRightBar contract) -->
+                            <StackPanel Grid.Row="3" VerticalAlignment="Bottom">
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="48"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="L" FontSize="8.5" FontWeight="Bold" Foreground="#22D3EE" VerticalAlignment="Center"/>
+                                    <ProgressBar Name="MeterLeftBar" Grid.Column="1" Height="4" Minimum="-60" Maximum="0" Value="-60" Style="{StaticResource HorizontalDarkBarStyle}" Foreground="#22D3EE"/>
+                                    <TextBlock Name="MeterLeftText" Grid.Column="2" Text="-inf dB" FontSize="8.5" FontFamily="Consolas" Foreground="#94A3B8" TextAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="48"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="R" FontSize="8.5" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center"/>
+                                    <ProgressBar Name="MeterRightBar" Grid.Column="1" Height="4" Minimum="-60" Maximum="0" Value="-60" Style="{StaticResource HorizontalDarkBarStyle}" Foreground="#10B981"/>
+                                    <TextBlock Name="MeterRightText" Grid.Column="2" Text="-inf dB" FontSize="8.5" FontFamily="Consolas" Foreground="#94A3B8" TextAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Right: Segmented Vertical LED Studio Meters (L / R / -1 dBTP / GR) -->
+                        <Border Grid.Column="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" Padding="6,4">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,2">
+                                    <TextBlock Text="-1dBTP" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" VerticalAlignment="Center"/>
+                                    <TextBlock Name="MeterGrText" Text="0.0 dB" FontSize="8" FontWeight="Bold" FontFamily="Consolas" Foreground="#F59E0B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <Grid Grid.Row="1">
+                                    <Image Name="MetersImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                </Grid>
+
+                                <Grid Grid.Row="2" Margin="0,2,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="0.72*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="L" FontSize="8.5" FontWeight="Bold" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="R" FontSize="8.5" FontWeight="Bold" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="GR" FontSize="8.5" FontWeight="Bold" FontFamily="Consolas" Foreground="#F59E0B" HorizontalAlignment="Center"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ROW 3: BOTTOM INTERACTIVE SPLIT (LIVE DECK STAGE + AUTOMATISCHE TRACKLIST) -->
+        <Grid Grid.Row="3" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="344"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Col 0: LIVE DECK STAGE -->
+            <Border Grid.Column="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header + 80/50/10 Audibility Badge -->
+                    <Grid Grid.Row="0" Margin="0,0,0,5">
+                        <TextBlock Text="LIVE DECK STAGE" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                        <Border Name="AudibilityBadge" Background="#162235" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="4" Padding="7,2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="80/50/10: " FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
+                                <TextBlock Name="AudibilityStatusText" Text="BEREIT" FontSize="9" FontWeight="Bold" Foreground="#34D399"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Deck 1 & Deck 2 Vertical Faders + Live Title/Artist -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Deck 1 -->
+                        <Border Grid.Column="0" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" Padding="6,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18"/>
+                                    <ColumnDefinition Width="7"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ProgressBar Grid.Column="0" Name="Ch1FaderBar" Width="14" Minimum="0" Maximum="100" Value="0" Style="{StaticResource VerticalFaderBarStyle}" Foreground="#22D3EE"/>
+                                <Grid Grid.Column="2">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Background="#0E7490" CornerRadius="3" Padding="4,1" Margin="0,0,5,0">
+                                                <TextBlock Text="D1" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                            </Border>
+                                            <Ellipse Name="Deck1PlayDot" Width="7" Height="7" Fill="#334155" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock Name="Ch1FaderText" Text="0 %" FontSize="10" FontWeight="Bold" FontFamily="Consolas" Foreground="#22D3EE" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <TextBlock Grid.Row="1" Name="Deck1TitleText" Text="Kein Track geladen" FontSize="10" FontWeight="SemiBold" Foreground="#64748B" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,3,0,0"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Deck 2 -->
+                        <Border Grid.Column="2" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" Padding="6,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="7"/>
+                                    <ColumnDefinition Width="18"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Background="#B45309" CornerRadius="3" Padding="4,1" Margin="0,0,5,0">
+                                                <TextBlock Text="D2" FontSize="9" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                            </Border>
+                                            <Ellipse Name="Deck2PlayDot" Width="7" Height="7" Fill="#334155" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock Name="Ch2FaderText" Text="0 %" FontSize="10" FontWeight="Bold" FontFamily="Consolas" Foreground="#F59E0B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <TextBlock Grid.Row="1" Name="Deck2TitleText" Text="Kein Track geladen" FontSize="10" FontWeight="SemiBold" Foreground="#64748B" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,3,0,0"/>
+                                </Grid>
+                                <ProgressBar Grid.Column="2" Name="Ch2FaderBar" Width="14" Minimum="0" Maximum="100" Value="0" Style="{StaticResource VerticalFaderBarStyle}" Foreground="#F59E0B"/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Crossfader Strip -->
+                    <StackPanel Grid.Row="2" Margin="0,6,0,0">
+                        <Grid Margin="0,0,0,2">
+                            <TextBlock Text="CROSSFADER" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
+                            <TextBlock Name="CrossfaderText" Text="Mitte" FontSize="9.5" FontWeight="Bold" FontFamily="Consolas" HorizontalAlignment="Right" Foreground="#CBD5E1"/>
+                        </Grid>
+                        <ProgressBar Name="CrossfaderBar" Height="6" Minimum="0" Maximum="100" Value="50" Style="{StaticResource HorizontalDarkBarStyle}" Foreground="#8B5CF6"/>
                     </StackPanel>
                 </Grid>
+            </Border>
 
-                <!-- Time-Ruler Canvas (20px) -->
-                <Border Grid.Row="2" Background="#121214" BorderBrush="#27272A" BorderThickness="1,1,1,0" CornerRadius="4,4,0,0">
-                    <Canvas Name="TimeRulerCanvas" ClipToBounds="True"/>
-                </Border>
+            <!-- Col 1: AUTOMATISCHE TRACKLIST -->
+            <Border Grid.Column="2" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                <!-- High-Resolution Large Waveform Strip (145px) -->
-                <Border Grid.Row="3" Background="#0C0D0E" BorderBrush="#27272A" BorderThickness="1" CornerRadius="0,0,4,4">
-                    <Canvas Name="WaveformCanvas" ClipToBounds="True"/>
-                </Border>
-            </Grid>
-        </Border>
-
-        <!-- ROW 3: Controller & Audibility Monitor -->
-        <Border Grid.Row="3" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="14,8" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="190"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Deck 1 Fader -->
-                <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                    <Grid>
-                        <TextBlock Text="CH 1 FADER" FontSize="11" FontWeight="Bold" Foreground="#D4D4D8"/>
-                        <TextBlock Name="Ch1FaderText" Text="0 %" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#22D3EE"/>
+                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="AUTOMATISCHE TRACKLIST" FontSize="10.5" FontWeight="Bold" Foreground="#E2E8F0"/>
+                            <TextBlock Name="TrackCountText" Text="(0 Tracks erkannt)" FontSize="10.5" Foreground="#94A3B8" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="80/50/10 Regel aktiv" FontSize="10" Foreground="#10B981" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Button Name="ExportTracklistButton" Content="Exportieren (.cue / .txt)" Padding="9,3" FontSize="10.5"/>
+                        </StackPanel>
                     </Grid>
-                    <ProgressBar Name="Ch1FaderBar" Height="8" Minimum="0" Maximum="100" Value="0" Foreground="#06B6D4" Background="#27272A" BorderThickness="0" Margin="0,4,0,0"/>
-                </StackPanel>
 
-                <!-- Crossfader -->
-                <StackPanel Grid.Column="1" Margin="6,0,12,0">
-                    <Grid>
-                        <TextBlock Text="CROSSFADER" FontSize="11" FontWeight="Bold" Foreground="#D4D4D8"/>
-                        <TextBlock Name="CrossfaderText" Text="Mitte (50 %)" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#D4D4D8"/>
-                    </Grid>
-                    <ProgressBar Name="CrossfaderBar" Height="8" Minimum="0" Maximum="100" Value="50" Foreground="#8B5CF6" Background="#27272A" BorderThickness="0" Margin="0,4,0,0"/>
-                </StackPanel>
-
-                <!-- Deck 2 Fader -->
-                <StackPanel Grid.Column="2" Margin="6,0,12,0">
-                    <Grid>
-                        <TextBlock Text="CH 2 FADER" FontSize="11" FontWeight="Bold" Foreground="#D4D4D8"/>
-                        <TextBlock Name="Ch2FaderText" Text="0 %" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" Foreground="#22D3EE"/>
-                    </Grid>
-                    <ProgressBar Name="Ch2FaderBar" Height="8" Minimum="0" Maximum="100" Value="0" Foreground="#06B6D4" Background="#27272A" BorderThickness="0" Margin="0,4,0,0"/>
-                </StackPanel>
-
-                <!-- Audibility Status Badge -->
-                <Border Grid.Column="3" Name="AudibilityBadge" Background="#27272A" CornerRadius="6" Padding="8,4" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <TextBlock Text="STATUS: " FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
-                        <TextBlock Name="AudibilityStatusText" Text="BEREIT" FontSize="11" FontWeight="Bold" Foreground="#34D399"/>
-                    </StackPanel>
-                </Border>
-            </Grid>
-        </Border>
-
-        <!-- ROW 4: Live Tracklist Panel -->
-        <Border Grid.Row="4" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="12">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <Grid Grid.Row="0" Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="📋 AUTOMATISCHE TRACKLIST" FontSize="13" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Name="TrackCountText" Text="(0 Tracks erkannt)" FontSize="12" Foreground="#D4D4D8" Margin="8,0,0,0"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <TextBlock Text="80/50/10 Regel aktiv" FontSize="11" Foreground="#34D399" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <Button Name="ExportTracklistButton" Content="Exportieren (.cue / .txt)" Padding="10,4" FontSize="11"/>
-                    </StackPanel>
+                    <ListView Grid.Row="1" Name="TrackListView" Background="#0B0F17" Foreground="#F1F5F9" BorderBrush="#1E293B" BorderThickness="1">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="#" Width="36" DisplayMemberBinding="{Binding Id}"/>
+                                <GridViewColumn Header="Zeit" Width="68" DisplayMemberBinding="{Binding TimeString}"/>
+                                <GridViewColumn Header="Deck" Width="56" DisplayMemberBinding="{Binding DeckString}"/>
+                                <GridViewColumn Header="Titel" Width="300" DisplayMemberBinding="{Binding Title}"/>
+                                <GridViewColumn Header="Interpret" Width="220" DisplayMemberBinding="{Binding Artist}"/>
+                                <GridViewColumn Header="Status" Width="105" DisplayMemberBinding="{Binding StatusString}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
                 </Grid>
+            </Border>
+        </Grid>
 
-                <!-- Tracklist ListView -->
-                <ListView Grid.Row="1" Name="TrackListView" Background="#121214" Foreground="#F4F4F5" BorderBrush="#27272A" BorderThickness="1">
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="#" Width="40" DisplayMemberBinding="{Binding Id}"/>
-                            <GridViewColumn Header="Zeit" Width="70" DisplayMemberBinding="{Binding TimeString}"/>
-                            <GridViewColumn Header="Deck" Width="60" DisplayMemberBinding="{Binding DeckString}"/>
-                            <GridViewColumn Header="Titel" Width="360" DisplayMemberBinding="{Binding Title}"/>
-                            <GridViewColumn Header="Interpret" Width="260" DisplayMemberBinding="{Binding Artist}"/>
-                            <GridViewColumn Header="Status" Width="110" DisplayMemberBinding="{Binding StatusString}"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-            </Grid>
-        </Border>
-
-        <!-- ROW 5: Statusbar Footer -->
-        <Grid Grid.Row="5" Margin="0,6,0,0">
+        <!-- ROW 4: COMPACT STUDIO FOOTER -->
+        <Grid Grid.Row="4">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse Name="StatusDot" Width="8" Height="8" Fill="#10B981" Margin="0,0,6,0"/>
-                <TextBlock Name="StatusMessageText" Text="Bereit für Aufnahme · FLX4 &amp; Synaptics Loopback aktiv" FontSize="11" Foreground="#D4D4D8"/>
+                <Ellipse Name="StatusDot" Width="7" Height="7" Fill="#10B981" Margin="0,0,7,0"/>
+                <TextBlock Name="StatusMessageText" Text="Bereit für Aufnahme · FLX4 &amp; Synaptics Loopback aktiv" FontSize="10.5" Foreground="#CBD5E1"/>
             </StackPanel>
-            <TextBlock Name="DropoutText" Text="Dropouts: 0 | Puffer: 0%" HorizontalAlignment="Right" FontSize="11" Foreground="#A1A1AA"/>
+            <TextBlock Name="DropoutText" Text="Dropouts: 0 | Puffer: 0%" HorizontalAlignment="Right" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="#94A3B8"/>
         </Grid>
     </Grid>
 </Window>

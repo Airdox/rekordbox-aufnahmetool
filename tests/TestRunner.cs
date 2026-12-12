@@ -41,6 +41,9 @@ namespace DjStudio.Tests
             RunTest("Audio: True-Peak Lookahead Brickwall Limiter Protection & DC Blocker", TestAudioLimiterProtection);
             RunTest("Audio: True-Peak Meter Right-Channel Symmetry & ISP Detection", TestAudioTruePeakMeterRightChannelSymmetry);
             RunTest("Audio: WaveformAudioSampler 50fps Framing & Monitoring Cap", TestWaveformAudioSamplerAndCapping);
+            RunTest("Audio: 3-Band Spectral Crossover & Limiter GR Slice Tracking", TestWaveformThreeBandSpectralAndGr);
+            RunTest("Audio: RealtimeTelemetryAnalyzer FFT, Vectorscope, Correlation & BS.1770 LUFS", TestRealtimeTelemetryAnalyzer);
+            RunTest("Audio: TelemetryPixelRenderer BGRA32 Waveform, FFT, Vectorscope & Meters", TestTelemetryPixelRenderer);
             RunTest("Export: CUE Sheet Cumulative Minutes > 60min & Track Formatting", TestLongTrackCueSheet);
             RunTest("Export: Codec-Specific Integrity & Duration Asymmetry Validation", TestExportValidatorIntegrity);
             RunTest("Export: Protection of Source WAV for WAV Target and Failure Scenarios", TestExportPipelineSourceWavProtection);
@@ -1137,6 +1140,186 @@ namespace DjStudio.Tests
 
             Assert(history.Count < 700 && history.Count >= cap,
                 $"After 700 slices with cap={cap}, Count should be trimmed below 700 and >= {cap}, got {history.Count}");
+        }
+
+        private static void TestWaveformThreeBandSpectralAndGr()
+        {
+            const uint sampleRate = 48000;
+            var info = new AudioStreamInfo { SampleRate = sampleRate, Channels = 2, BitsPerSample = 32 };
+            var sampler = new WaveformAudioSampler();
+            var history = new WaveformHistoryBuffer();
+            byte[] block = new byte[960 * 2 * 4]; // 20 ms
+
+            // 1. Low band (80 Hz @ 0.5 amp) -> LowEnergy dominant
+            for (int f = 0; f < 5; f++)
+            {
+                for (int i = 0; i < 960; i++)
+                {
+                    int idx = f * 960 + i;
+                    float s = 0.5f * (float)Math.Sin(2.0 * Math.PI * 80.0 * idx / sampleRate);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+                sampler.ProcessBlock(block, 960, info, history, 0.5f, 0.5f, false, 0, blockGrDb: 2.5f);
+            }
+            var lowBucket = history.GetBuckets(1, 0)[0];
+            Assert(lowBucket.LowEnergy > lowBucket.MidEnergy * 3f && lowBucket.LowEnergy > lowBucket.HighEnergy * 5f,
+                $"80Hz should dominate LowEnergy: L={lowBucket.LowEnergy:F3}, M={lowBucket.MidEnergy:F3}, H={lowBucket.HighEnergy:F3}");
+            Assert(Math.Abs(lowBucket.GainReductionDb - 2.5f) < 0.01f, $"GainReductionDb should be 2.5, got {lowBucket.GainReductionDb}");
+
+            // 2. Mid band (1 kHz @ 0.5 amp) -> MidEnergy dominant
+            sampler.Reset();
+            history.Clear();
+            for (int f = 0; f < 5; f++)
+            {
+                for (int i = 0; i < 960; i++)
+                {
+                    int idx = f * 960 + i;
+                    float s = 0.5f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * idx / sampleRate);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+                sampler.ProcessBlock(block, 960, info, history, 0.5f, 0.5f, false, 0, blockGrDb: 0f);
+            }
+            var midBucket = history.GetBuckets(1, 0)[0];
+            Assert(midBucket.MidEnergy > midBucket.LowEnergy * 3f && midBucket.MidEnergy > midBucket.HighEnergy * 3f,
+                $"1kHz should dominate MidEnergy: L={midBucket.LowEnergy:F3}, M={midBucket.MidEnergy:F3}, H={midBucket.HighEnergy:F3}");
+
+            // 3. High band (10 kHz @ 0.5 amp) -> HighEnergy dominant
+            sampler.Reset();
+            history.Clear();
+            for (int f = 0; f < 5; f++)
+            {
+                for (int i = 0; i < 960; i++)
+                {
+                    int idx = f * 960 + i;
+                    float s = 0.5f * (float)Math.Sin(2.0 * Math.PI * 10000.0 * idx / sampleRate);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+                sampler.ProcessBlock(block, 960, info, history, 0.5f, 0.5f, false, 0, blockGrDb: 0f);
+            }
+            var highBucket = history.GetBuckets(1, 0)[0];
+            Assert(highBucket.HighEnergy > highBucket.LowEnergy * 5f && highBucket.HighEnergy > highBucket.MidEnergy * 3f,
+                $"10kHz should dominate HighEnergy: L={highBucket.LowEnergy:F3}, M={highBucket.MidEnergy:F3}, H={highBucket.HighEnergy:F3}");
+        }
+
+        private static void TestRealtimeTelemetryAnalyzer()
+        {
+            const uint sampleRate = 48000;
+            var info = new AudioStreamInfo { SampleRate = sampleRate, Channels = 2, BitsPerSample = 32 };
+            var telemetry = new RealtimeTelemetryAnalyzer();
+            var snap = new TelemetrySnapshot();
+            byte[] block = new byte[480 * 2 * 4]; // 10 ms
+
+            // 1. Feed 1.0s of -23 dBFS (peak = 0.1) mono-identical 1 kHz stereo sine
+            float amp23 = (float)Math.Pow(10.0, -23.0 / 20.0) * (float)Math.Sqrt(2.0); // RMS = -23 dBFS per channel
+            for (int b = 0; b < 100; b++)
+            {
+                for (int i = 0; i < 480; i++)
+                {
+                    int idx = b * 480 + i;
+                    float s = amp23 * (float)Math.Sin(2.0 * Math.PI * 1000.0 * idx / sampleRate);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+                }
+                telemetry.PushBlock(block, 480, info);
+            }
+            telemetry.ComputeSnapshot(snap);
+
+            Assert(snap.PhaseCorrelation > 0.95f, $"Identical stereo sine should have correlation ~+1.0, got {snap.PhaseCorrelation:F3}");
+            Assert(snap.VectorCount == TelemetrySnapshot.VectorPointCount, $"Expected {TelemetrySnapshot.VectorPointCount} vector points, got {snap.VectorCount}");
+            // Dual-channel BS.1770-4 power sum of -23.0 dBFS RMS on both L and R = -23.0 + 10*log10(2) = -19.99 LUFS
+            Assert(Math.Abs(snap.MomentaryLufs - (-19.99)) < 0.6, $"BS.1770 Momentary LUFS for dual -23 dBFS RMS sine should be ~-19.99 LUFS, got {snap.MomentaryLufs:F2}");
+            Assert(Math.Abs(snap.IntegratedLufs - (-19.99)) < 0.6, $"BS.1770 Integrated LUFS should be ~-19.99 LUFS, got {snap.IntegratedLufs:F2}");
+
+            // Check FFT peak band corresponds to ~1 kHz (middle bands ~16..20, higher than sub-bass band 0..5)
+            int peakBand = 0;
+            float maxBandDb = -120f;
+            for (int i = 0; i < snap.SpectrumBandsDb.Length; i++)
+            {
+                if (snap.SpectrumBandsDb[i] > maxBandDb) { maxBandDb = snap.SpectrumBandsDb[i]; peakBand = i; }
+            }
+            Assert(peakBand >= 15 && peakBand <= 21, $"1kHz FFT peak should fall in mid band 15..21, got band {peakBand} ({maxBandDb:F1} dB)");
+
+            // 2. Inverted L/R (-1.0 phase correlation) + ResetIntegrated() check
+            telemetry.ResetIntegrated();
+            telemetry.ComputeSnapshot(snap);
+            Assert(snap.IntegratedLufs <= -69.0, $"ResetIntegrated() must reset IntegratedLufs to -70, got {snap.IntegratedLufs:F2}");
+
+            for (int b = 0; b < 50; b++)
+            {
+                for (int i = 0; i < 480; i++)
+                {
+                    int idx = b * 480 + i;
+                    float s = 0.25f * (float)Math.Sin(2.0 * Math.PI * 500.0 * idx / sampleRate);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                    BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), -s);
+                }
+                telemetry.PushBlock(block, 480, info);
+            }
+            for (int tick = 0; tick < 12; tick++)
+            {
+                Thread.Sleep(25);
+                telemetry.ComputeSnapshot(snap);
+            }
+            Assert(snap.PhaseCorrelation < -0.8f, $"Inverted L/R sine should yield negative correlation < -0.8, got {snap.PhaseCorrelation:F3}");
+        }
+
+        private static void TestTelemetryPixelRenderer()
+        {
+            int bgColor = TelemetryPixelRenderer.PackBgra(11, 15, 23);
+
+            // 1. RenderWaveform3Band with 3-band slices, GR ribbon, and track pins
+            var buckets = new WaveformBucket[100];
+            for (int i = 0; i < buckets.Length; i++)
+            {
+                buckets[i] = new WaveformBucket
+                {
+                    MinL = -0.6f, MaxL = 0.6f, MinR = -0.55f, MaxR = 0.55f,
+                    RmsL = 0.35f, RmsR = 0.32f,
+                    LowEnergy = i < 33 ? 0.5f : 0.05f,
+                    MidEnergy = (i >= 33 && i < 66) ? 0.5f : 0.05f,
+                    HighEnergy = i >= 66 ? 0.5f : 0.05f,
+                    GainReductionDb = (i >= 40 && i <= 50) ? 4.0f : 0f,
+                    HasClipped = (i == 45)
+                };
+            }
+            int wfW = 320, wfH = 120;
+            int[] wfPixels = new int[wfW * wfH];
+            TelemetryPixelRenderer.RenderWaveform3Band(buckets, 500, 10.0, 10.0, new[] { 2.0, 6.5 }, wfPixels, wfW, wfH);
+            int wfLit = 0;
+            for (int i = 0; i < wfPixels.Length; i++) if (wfPixels[i] != bgColor) wfLit++;
+            Assert(wfLit > 2000, $"Expected > 2000 non-background pixels in 3-band waveform, got {wfLit}");
+
+            // 2. RenderFftSpectrum
+            float[] bands = new float[32];
+            float[] peaks = new float[32];
+            for (int b = 0; b < 32; b++) { bands[b] = -10f - b * 1.2f; peaks[b] = bands[b] + 4f; }
+            int fftW = 256, fftH = 110;
+            int[] fftPixels = new int[fftW * fftH];
+            TelemetryPixelRenderer.RenderFftSpectrum(bands, peaks, fftPixels, fftW, fftH);
+            int fftLit = 0;
+            for (int i = 0; i < fftPixels.Length; i++) if (fftPixels[i] != bgColor) fftLit++;
+            Assert(fftLit > 1500, $"Expected > 1500 non-background pixels in FFT spectrum, got {fftLit}");
+
+            // 3. RenderVectorscope
+            float[] vx = new float[64], vy = new float[64];
+            for (int i = 0; i < 64; i++) { vx[i] = 0.4f * (float)Math.Cos(i * 0.2); vy[i] = 0.6f * (float)Math.Sin(i * 0.2); }
+            int vecW = 160, vecH = 120;
+            int[] vecPixels = new int[vecW * vecH];
+            TelemetryPixelRenderer.RenderVectorscope(vx, vy, 64, vecPixels, vecW, vecH);
+            int vecLit = 0;
+            for (int i = 0; i < vecPixels.Length; i++) if (vecPixels[i] != bgColor) vecLit++;
+            Assert(vecLit > 400, $"Expected > 400 non-background pixels in Vectorscope, got {vecLit}");
+
+            // 4. RenderStudioMeters
+            int mtrW = 96, mtrH = 110;
+            int[] mtrPixels = new int[mtrW * mtrH];
+            TelemetryPixelRenderer.RenderStudioMeters(-3.0, -3.5, -1.2, -1.5, 3.2, mtrPixels, mtrW, mtrH);
+            int mtrLit = 0;
+            for (int i = 0; i < mtrPixels.Length; i++) if (mtrPixels[i] != bgColor) mtrLit++;
+            Assert(mtrLit > 1000, $"Expected > 1000 non-background pixels in StudioMeters, got {mtrLit}");
         }
     }
 }

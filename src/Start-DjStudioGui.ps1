@@ -1,4 +1,4 @@
-﻿#requires -Version 7.0
+#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = './artifacts/recordings',
@@ -62,6 +62,23 @@ $statusMsgText = $window.FindName("StatusMessageText")
 $dropoutText = $window.FindName("DropoutText")
 $timeRulerCanvas = $window.FindName("TimeRulerCanvas")
 $waveformCanvas = $window.FindName("WaveformCanvas")
+$waveformImage = $window.FindName("WaveformImage")
+$spectrumImage = $window.FindName("SpectrumImage")
+$vectorscopeImage = $window.FindName("VectorscopeImage")
+$metersImage = $window.FindName("MetersImage")
+$phaseTrackCanvas = $window.FindName("PhaseTrackCanvas")
+$phaseFillRect = $window.FindName("PhaseFillRect")
+$phaseThumbBorder = $window.FindName("PhaseThumbBorder")
+$phaseCorrelationText = $window.FindName("PhaseCorrelationText")
+$momentaryLufsText = $window.FindName("MomentaryLufsText")
+$shortTermLufsText = $window.FindName("ShortTermLufsText")
+$integratedLufsText = $window.FindName("IntegratedLufsText")
+$meterGrText = $window.FindName("MeterGrText")
+$deck1TitleText = $window.FindName("Deck1TitleText")
+$deck2TitleText = $window.FindName("Deck2TitleText")
+$deck1PlayDot = $window.FindName("Deck1PlayDot")
+$deck2PlayDot = $window.FindName("Deck2PlayDot")
+$statusDot = $window.FindName("StatusDot")
 $zoom15sBtn = $window.FindName("Zoom15sButton")
 $zoom30sBtn = $window.FindName("Zoom30sButton")
 $zoom60sBtn = $window.FindName("Zoom60sButton")
@@ -115,33 +132,40 @@ function New-FrozenBrush {
 }
 
 # Cached frozen brushes and font family (zero per-tick allocations)
-$script:brushComboBg        = New-FrozenBrush 255 39  39  42   # #27272A
-$script:brushComboFg        = New-FrozenBrush 255 244 244 245  # #F4F4F5
+$script:brushComboBg        = New-FrozenBrush 255 30  41  59   # #1E293B
+$script:brushComboFg        = New-FrozenBrush 255 241 245 249  # #F1F5F9
 $script:brushZoomActiveBg   = New-FrozenBrush 255 14  116 144  # #0E7490
 $script:brushZoomActiveFg   = New-FrozenBrush 255 255 255 255  # #FFFFFF
-$script:brushZoomNormalBg   = New-FrozenBrush 255 39  39  42   # #27272A
-$script:brushZoomNormalFg   = New-FrozenBrush 255 228 228 231  # #E4E4E7
-$script:brushRulerTick      = New-FrozenBrush 120 161 161 170
-$script:brushRulerText      = New-FrozenBrush 255 161 161 170
+$script:brushZoomNormalBg   = New-FrozenBrush 255 30  41  59   # #1E293B
+$script:brushZoomNormalFg   = New-FrozenBrush 255 203 213 225  # #CBD5E1
+$script:brushRulerTick      = New-FrozenBrush 130 100 116 139  # #64748B
+$script:brushRulerText      = New-FrozenBrush 255 148 163 184  # #94A3B8
 $script:rulerFontFamily     = [System.Windows.Media.FontFamily]::new("Consolas, Segoe UI")
-$script:brushGridCeil       = New-FrozenBrush 140 239 68  68
-$script:brushGrid3dB        = New-FrozenBrush 60  245 158 11
-$script:brushGrid6dB        = New-FrozenBrush 60  59  130 246
-$script:brushGridCenter     = New-FrozenBrush 100 255 255 255
-$script:brushWavePeakL      = New-FrozenBrush 180 8   145 178  # #0891B2 alpha 180
-$script:brushWaveRmsL       = New-FrozenBrush 255 34  211 238  # #22D3EE
-$script:brushWavePeakR      = New-FrozenBrush 180 5   150 105  # #059669 alpha 180
-$script:brushWaveRmsR       = New-FrozenBrush 255 52  211 153  # #34D399
-$script:brushWaveClip       = New-FrozenBrush 255 239 68  68   # #EF4444
-$script:brushLimOffBg       = New-FrozenBrush 255 27  27  31   # #1B1B1F
-$script:brushLimOffBorder   = New-FrozenBrush 255 39  39  42   # #27272A
+$script:brushLimOffBg       = New-FrozenBrush 255 19  25  38   # #131926
+$script:brushLimOffBorder   = New-FrozenBrush 255 30  41  59   # #1E293B
 $script:brushLimOffText     = New-FrozenBrush 255 156 163 175  # #9CA3AF
 $script:brushLimGrBg        = New-FrozenBrush 255 120 53  15   # #78350F
 $script:brushLimGrBorder    = New-FrozenBrush 255 245 158 11   # #F59E0B
 $script:brushLimGrText      = New-FrozenBrush 255 253 230 138  # #FDE68A
-$script:brushLimActBg       = New-FrozenBrush 255 30  41  59   # #1E293B
+$script:brushLimActBg       = New-FrozenBrush 255 22  34  53   # #162235
 $script:brushLimActBorder   = New-FrozenBrush 255 14  116 144  # #0E7490
 $script:brushLimActText     = New-FrozenBrush 255 56  189 248  # #38BDF8
+$script:brushPhaseGood      = New-FrozenBrush 255 34  211 238  # #22D3EE
+$script:brushPhaseWarn      = New-FrozenBrush 255 245 158 11   # #F59E0B
+$script:brushPhaseBad       = New-FrozenBrush 255 239 68  68   # #EF4444
+$script:brushDeckPlaying    = New-FrozenBrush 255 16  185 129  # #10B981
+$script:brushDeckPaused     = New-FrozenBrush 255 100 116 139  # #64748B
+$script:brushDeckIdle       = New-FrozenBrush 255 51  65  85   # #334155
+$script:brushTextPrimary    = New-FrozenBrush 255 241 245 249  # #F1F5F9
+$script:brushTextMuted      = New-FrozenBrush 255 100 116 139  # #64748B
+$script:brushStatusReady    = New-FrozenBrush 255 16  185 129  # #10B981
+$script:brushStatusRec      = New-FrozenBrush 255 239 68  68   # #EF4444
+$script:brushStatusPaused   = New-FrozenBrush 255 245 158 11   # #F59E0B
+$script:brushPinBg          = New-FrozenBrush 235 30  41  59   # #1E293B
+$script:brushPinBorder      = New-FrozenBrush 255 56  189 248  # #38BDF8
+$script:brushPinText        = New-FrozenBrush 255 241 245 249  # #F1F5F9
+$script:brushNowBg          = New-FrozenBrush 255 34  211 238  # #22D3EE
+$script:brushNowText        = New-FrozenBrush 255 9   11  16   # #090B10
 
 # ----------------------------------------------------
 # Settings Persistence (%APPDATA%\DJRecordingStudio\settings.json) - Prio 6
@@ -416,10 +440,22 @@ $openFolderBtn.Add_Click({
         }
     })
 
+$script:trackMarkerSeconds = [double[]]::new(0)
+$script:trackMarkersDirty = $true
+
 function Update-TracklistDisplay {
     $entries = $session.GetConfirmedTracks()
+    $markersChanged = ($script:trackMarkerSeconds.Length -ne $entries.Count)
+    if ($markersChanged) {
+        $script:trackMarkerSeconds = [double[]]::new($entries.Count)
+    }
+
     for ($i = 0; $i -lt $entries.Count; $i++) {
         $entry = $entries[$i]
+        if ([Math]::Abs($script:trackMarkerSeconds[$i] - $entry.StartSeconds) -gt 0.001) {
+            $script:trackMarkerSeconds[$i] = $entry.StartSeconds
+            $markersChanged = $true
+        }
         $status = if ($entry.IsConfident) { 'Hörbar (80%)' } else { 'Prüfen' }
         if ($i -lt $trackItems.Count) {
             $row = $trackItems[$i]
@@ -437,7 +473,64 @@ function Update-TracklistDisplay {
         }
         if ($i -lt $trackItems.Count) { $trackItems[$i] = $row } else { $trackItems.Add($row) }
     }
+    if ($markersChanged) { $script:trackMarkersDirty = $true }
     $trackCountText.Text = "($($entries.Count) Tracks erkannt)"
+}
+
+$script:lastDeck1Key = ''
+$script:lastDeck2Key = ''
+function Update-LiveDeckStage {
+    param($decks)
+    $d1 = if ($decks -and $decks.Length -ge 1) { $decks[0] } else { $null }
+    $d2 = if ($decks -and $decks.Length -ge 2) { $decks[1] } else { $null }
+
+    if ($deck1TitleText -and $deck1PlayDot) {
+        if ($d1 -and $d1.IsLoaded) {
+            $label1 = if (-not [string]::IsNullOrWhiteSpace($d1.Artist)) { "$($d1.Artist) – $($d1.Title)" } else { $d1.Title }
+            $play1 = ($d1.IsPlaying -eq $true)
+            $key1 = "1|$play1|$label1"
+            if ($script:lastDeck1Key -ne $key1) {
+                $script:lastDeck1Key = $key1
+                $deck1TitleText.Text = $label1
+                $deck1TitleText.ToolTip = $label1
+                $deck1TitleText.Foreground = $script:brushTextPrimary
+                $deck1PlayDot.Fill = if ($play1) { $script:brushDeckPlaying } else { $script:brushDeckPaused }
+            }
+        }
+        else {
+            if ($script:lastDeck1Key -ne 'idle') {
+                $script:lastDeck1Key = 'idle'
+                $deck1TitleText.Text = "Kein Track geladen"
+                $deck1TitleText.ToolTip = "rekordbox Deck 1 nicht aktiv"
+                $deck1TitleText.Foreground = $script:brushTextMuted
+                $deck1PlayDot.Fill = $script:brushDeckIdle
+            }
+        }
+    }
+
+    if ($deck2TitleText -and $deck2PlayDot) {
+        if ($d2 -and $d2.IsLoaded) {
+            $label2 = if (-not [string]::IsNullOrWhiteSpace($d2.Artist)) { "$($d2.Artist) – $($d2.Title)" } else { $d2.Title }
+            $play2 = ($d2.IsPlaying -eq $true)
+            $key2 = "1|$play2|$label2"
+            if ($script:lastDeck2Key -ne $key2) {
+                $script:lastDeck2Key = $key2
+                $deck2TitleText.Text = $label2
+                $deck2TitleText.ToolTip = $label2
+                $deck2TitleText.Foreground = $script:brushTextPrimary
+                $deck2PlayDot.Fill = if ($play2) { $script:brushDeckPlaying } else { $script:brushDeckPaused }
+            }
+        }
+        else {
+            if ($script:lastDeck2Key -ne 'idle') {
+                $script:lastDeck2Key = 'idle'
+                $deck2TitleText.Text = "Kein Track geladen"
+                $deck2TitleText.ToolTip = "rekordbox Deck 2 nicht aktiv"
+                $deck2TitleText.Foreground = $script:brushTextMuted
+                $deck2PlayDot.Fill = $script:brushDeckIdle
+            }
+        }
+    }
 }
 
 $script:stopTask = $null
@@ -455,6 +548,7 @@ function Show-RecordingResult {
 
     if ($result.Succeeded) {
         $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($result.FinalAudioPath))"
+        if ($statusDot) { $statusDot.Fill = $script:brushStatusReady }
         $audibilityText.Text = 'FERTIG'
         $audibilityText.Foreground = [System.Windows.Media.Brushes]::MediumSeaGreen
         $timeText.Text = [TimeSpan]::FromSeconds($result.DurationSeconds).ToString('hh\:mm\:ss')
@@ -462,6 +556,7 @@ function Show-RecordingResult {
     }
     else {
         $statusMsgText.Text = "❌ Fehler: $($result.ErrorMessage)"
+        if ($statusDot) { $statusDot.Fill = $script:brushStatusRec }
         $audibilityText.Text = 'FEHLER'
         if ($reExportBtn -and $script:lastFinalizedSession) { $reExportBtn.IsEnabled = $true }
         [void][System.Windows.MessageBox]::Show($window, $result.ErrorMessage, 'Aufnahmefehler', 'OK', 'Error')
@@ -662,6 +757,7 @@ $recordButton.Add_Click({
         $muteOutputBox.IsEnabled = $false
 
         $statusMsgText.Text = "● Aufnahme läuft · $($endpointCombo.SelectedItem.Content)"
+        if ($statusDot) { $statusDot.Fill = $script:brushStatusRec }
         $audibilityText.Text = "AUFNAHME"
         $audibilityText.Foreground = [System.Windows.Media.Brushes]::Red
     })
@@ -673,11 +769,13 @@ $pauseButton.Add_Click({
             $session.Resume()
             $pauseButton.Content = "❚❚ PAUSE"
             $statusMsgText.Text = "● Aufnahme fortgesetzt"
+            if ($statusDot) { $statusDot.Fill = $script:brushStatusRec }
         }
         else {
             $session.Pause()
             $pauseButton.Content = "▶ WEITER"
             $statusMsgText.Text = "❚❚ Aufnahme pausiert"
+            if ($statusDot) { $statusDot.Fill = $script:brushStatusPaused }
         }
     })
 
@@ -714,6 +812,7 @@ $stopButton.Add_Click({
         else {
             # User clicked "Nur WAV behalten"
             $statusMsgText.Text = "✔ Unkomprimierte WAV gesichert: $([System.IO.Path]::GetFileName($finalized.SourceWavPath))"
+            if ($statusDot) { $statusDot.Fill = $script:brushStatusReady }
             $audibilityText.Text = "WAV GESICHERT"
             $audibilityText.Foreground = [System.Windows.Media.Brushes]::MediumSeaGreen
             $recordButton.IsEnabled = $true
@@ -730,77 +829,135 @@ $script:lastRulerW = -1.0
 $script:lastRulerH = -1.0
 $script:lastRulerZoom = -1.0
 $script:lastRulerTotalSec = -1
-$script:lastGridW = -1.0
-$script:lastGridH = -1.0
 $script:lastWaveSlices = -1
-$script:lastWaveW = -1.0
-$script:lastWaveH = -1.0
+$script:lastWaveW = -1
+$script:lastWaveH = -1
 $script:lastWaveZoom = -1.0
+$script:lastOverlayW = -1.0
 $script:waveformBuckets = $null
-$script:ptsPeakL = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
-$script:ptsPeakR = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
-$script:ptsRmsL  = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
-$script:ptsRmsR  = [System.Collections.Generic.List[System.Windows.Point]]::new(800)
+$script:telemetrySnapshot = [DjStudio.Core.Audio.TelemetrySnapshot]::new()
 
-if ($waveformCanvas) {
-    $script:waveCeilTop    = New-Object System.Windows.Shapes.Line
-    $script:waveCeilBottom = New-Object System.Windows.Shapes.Line
-    $script:waveLine3L     = New-Object System.Windows.Shapes.Line
-    $script:waveLine3R     = New-Object System.Windows.Shapes.Line
-    $script:waveLine6L     = New-Object System.Windows.Shapes.Line
-    $script:waveLine6R     = New-Object System.Windows.Shapes.Line
-    $script:waveCenterLine = New-Object System.Windows.Shapes.Line
+# Pre-allocated WriteableBitmap + int[] pixel surfaces (lazy resize only on ActualWidth/ActualHeight change)
+$script:waveSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
+$script:specSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
+$script:vecSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
+$script:mtrSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
 
-    $script:waveCeilTop.Stroke    = $script:brushGridCeil
-    $script:waveCeilBottom.Stroke = $script:brushGridCeil
-    $script:waveLine3L.Stroke     = $script:brushGrid3dB
-    $script:waveLine3R.Stroke     = $script:brushGrid3dB
-    $script:waveLine6L.Stroke     = $script:brushGrid6dB
-    $script:waveLine6R.Stroke     = $script:brushGrid6dB
-    $script:waveCenterLine.Stroke = $script:brushGridCenter
+$script:lastMomStr = ''
+$script:lastStStr = ''
+$script:lastIntStr = ''
+$script:lastCorrStr = ''
+$script:lastGrText = ''
 
-    foreach ($ln in @($script:waveCeilTop, $script:waveCeilBottom, $script:waveLine3L, $script:waveLine3R, $script:waveLine6L, $script:waveLine6R, $script:waveCenterLine)) {
-        $ln.StrokeThickness = 1
-        [void]$waveformCanvas.Children.Add($ln)
+function Ensure-PixelSurface {
+    param(
+        [hashtable] $surface,
+        [System.Windows.Controls.Image] $imageCtrl
+    )
+    if ($null -eq $imageCtrl) { return $false }
+    $hostEl = if ($imageCtrl.Parent -is [System.Windows.FrameworkElement]) { [System.Windows.FrameworkElement]$imageCtrl.Parent } else { $imageCtrl }
+    $w = [int][Math]::Floor($hostEl.ActualWidth)
+    $h = [int][Math]::Floor($hostEl.ActualHeight)
+    if ($w -lt 8 -or $h -lt 8) { return $false }
+
+    if ($null -eq $surface.Bitmap -or $surface.Width -ne $w -or $surface.Height -ne $h) {
+        $bmp = [System.Windows.Media.Imaging.WriteableBitmap]::new(
+            $w, $h, 96.0, 96.0, [System.Windows.Media.PixelFormats]::Bgra32, $null)
+        $surface.Bitmap = $bmp
+        $surface.Pixels = [int[]]::new($w * $h)
+        $surface.Width = $w
+        $surface.Height = $h
+        $surface.Stride = $w * 4
+        $surface.DirtyRect = [System.Windows.Int32Rect]::new(0, 0, $w, $h)
+        $imageCtrl.Source = $bmp
     }
-
-    $script:wavePathPeakL = New-Object System.Windows.Shapes.Path
-    $script:wavePathPeakL.Fill = $script:brushWavePeakL
-    $script:wavePathPeakR = New-Object System.Windows.Shapes.Path
-    $script:wavePathPeakR.Fill = $script:brushWavePeakR
-    $script:wavePathRmsL  = New-Object System.Windows.Shapes.Path
-    $script:wavePathRmsL.Fill = $script:brushWaveRmsL
-    $script:wavePathRmsR  = New-Object System.Windows.Shapes.Path
-    $script:wavePathRmsR.Fill = $script:brushWaveRmsR
-    $script:wavePathClip  = New-Object System.Windows.Shapes.Path
-    $script:wavePathClip.Fill = $script:brushWaveClip
-
-    [void]$waveformCanvas.Children.Add($script:wavePathPeakL)
-    [void]$waveformCanvas.Children.Add($script:wavePathPeakR)
-    [void]$waveformCanvas.Children.Add($script:wavePathRmsL)
-    [void]$waveformCanvas.Children.Add($script:wavePathRmsR)
-    [void]$waveformCanvas.Children.Add($script:wavePathClip)
+    return $true
 }
 
-function New-WaveformLayerGeometry {
+function Format-LufsText {
+    param([double] $val)
+    if ($val -le -69.5) { return "--.- LUFS" }
+    return "$($val.ToString('F1')) LUFS"
+}
+
+# Reusable WaveformCanvas overlay badges (JETZT playhead pill + track transition pins 01, 02, ...)
+$script:pinBadgePool = [System.Collections.Generic.List[System.Windows.Controls.Border]]::new()
+$script:nowBadge = $null
+if ($waveformCanvas) {
+    $nowTb = New-Object System.Windows.Controls.TextBlock
+    $nowTb.Text = "JETZT"
+    $nowTb.FontSize = 7.5
+    $nowTb.FontWeight = [System.Windows.FontWeights]::Bold
+    $nowTb.FontFamily = $script:rulerFontFamily
+    $nowTb.Foreground = $script:brushNowText
+
+    $script:nowBadge = New-Object System.Windows.Controls.Border
+    $script:nowBadge.Background = $script:brushNowBg
+    $script:nowBadge.CornerRadius = [System.Windows.CornerRadius]::new(3)
+    $script:nowBadge.Padding = [System.Windows.Thickness]::new(4, 1, 4, 1)
+    $script:nowBadge.Child = $nowTb
+    [System.Windows.Controls.Canvas]::SetTop($script:nowBadge, 2)
+    [void]$waveformCanvas.Children.Add($script:nowBadge)
+}
+
+function Update-WaveformOverlay {
     param(
-        [System.Collections.Generic.List[System.Windows.Point]] $points,
-        [double] $halfH,
-        [double] $endX
+        [double] $canvasW,
+        [int] $totalSlices,
+        [double] $totalDurationSec
     )
-    $geo = [System.Windows.Media.StreamGeometry]::new()
-    $geo.FillRule = [System.Windows.Media.FillRule]::Nonzero
-    $ctx = $geo.Open()
-    try {
-        $ctx.BeginFigure([System.Windows.Point]::new(0.0, $halfH), $true, $true)
-        $ctx.PolyLineTo($points, $false, $false)
-        $ctx.LineTo([System.Windows.Point]::new($endX, $halfH), $false, $false)
+    if (-not $waveformCanvas -or $canvasW -lt 20.0) { return }
+
+    if ($script:nowBadge -and $canvasW -ne $script:lastOverlayW) {
+        $script:lastOverlayW = $canvasW
+        [System.Windows.Controls.Canvas]::SetLeft($script:nowBadge, [Math]::Max(2.0, $canvasW - 36.0))
     }
-    finally {
-        $ctx.Close()
+
+    $markers = $script:trackMarkerSeconds
+    $markerCount = if ($null -ne $markers) { $markers.Length } else { 0 }
+
+    $effectiveDuration = if ($totalDurationSec -gt 0.0) { $totalDurationSec } else { $totalSlices * 0.020 }
+    $tSpan = if ($script:currentZoomSeconds -gt 0.0) { $script:currentZoomSeconds } else { [Math]::Max(1.0, $effectiveDuration) }
+    $tStart = if ($script:currentZoomSeconds -gt 0.0) { $effectiveDuration - $script:currentZoomSeconds } else { 0.0 }
+
+    $usedPins = 0
+    if ($markerCount -gt 0 -and $tSpan -gt 0.0) {
+        for ($m = 0; $m -lt $markerCount; $m++) {
+            $tm = $markers[$m]
+            if ($tm -lt $tStart -or $tm -gt ($tStart + $tSpan)) { continue }
+
+            $mx = (($tm - $tStart) / $tSpan) * ($canvasW - 1.0)
+            if ($usedPins -ge $script:pinBadgePool.Count) {
+                $tb = New-Object System.Windows.Controls.TextBlock
+                $tb.FontSize = 8
+                $tb.FontWeight = [System.Windows.FontWeights]::Bold
+                $tb.FontFamily = $script:rulerFontFamily
+                $tb.Foreground = $script:brushPinText
+
+                $bd = New-Object System.Windows.Controls.Border
+                $bd.Background = $script:brushPinBg
+                $bd.BorderBrush = $script:brushPinBorder
+                $bd.BorderThickness = [System.Windows.Thickness]::new(1)
+                $bd.CornerRadius = [System.Windows.CornerRadius]::new(3)
+                $bd.Padding = [System.Windows.Thickness]::new(4, 1, 4, 1)
+                $bd.Child = $tb
+                [System.Windows.Controls.Canvas]::SetTop($bd, 2)
+                [void]$waveformCanvas.Children.Add($bd)
+                [void]$script:pinBadgePool.Add($bd)
+            }
+
+            $pin = $script:pinBadgePool[$usedPins]
+            $pinTb = [System.Windows.Controls.TextBlock]$pin.Child
+            $pinTb.Text = ($m + 1).ToString('D2')
+            [System.Windows.Controls.Canvas]::SetLeft($pin, [Math]::Clamp($mx - 9.0, 2.0, [Math]::Max(2.0, $canvasW - 58.0)))
+            $pin.Visibility = [System.Windows.Visibility]::Visible
+            $usedPins++
+        }
     }
-    $geo.Freeze()
-    return $geo
+
+    for ($p = $usedPins; $p -lt $script:pinBadgePool.Count; $p++) {
+        $script:pinBadgePool[$p].Visibility = [System.Windows.Visibility]::Collapsed
+    }
 }
 
 # 50ms (20Hz) UI Refresh Timer
@@ -852,6 +1009,7 @@ $timer.Add_Tick({
         $peakR = $session.PeakRightDbfs
         $tpL   = $session.TruePeakLeftDbfs
         $tpR   = $session.TruePeakRightDbfs
+        $grDb  = if ($session.LimiterEnabled) { $session.LimiterGainReductionDb } else { 0.0 }
 
         $lvl1 = if ($peakL -gt -60.0) { $peakL } else { -60.0 }
         $lvl2 = if ($peakR -gt -60.0) { $peakR } else { -60.0 }
@@ -865,7 +1023,15 @@ $timer.Add_Tick({
         if ($peakDbfsText) {
             $t1 = if ($tpL -le -59.0) { "-inf" } else { $tpL.ToString("F1") }
             $t2 = if ($tpR -le -59.0) { "-inf" } else { $tpR.ToString("F1") }
-            $peakDbfsText.Text = "L: $t1 dBFS  |  R: $t2 dBFS"
+            $peakDbfsText.Text = "L: $t1 | R: $t2 dBFS"
+        }
+
+        if ($meterGrText) {
+            $grLabel = if ($grDb -ge 0.05) { "-$($grDb.ToString('F1')) dB" } else { "0.0 dB" }
+            if ($script:lastGrText -ne $grLabel) {
+                $script:lastGrText = $grLabel
+                $meterGrText.Text = $grLabel
+            }
         }
 
         # Live True-Peak Limiter Status Badge
@@ -881,8 +1047,86 @@ $timer.Add_Tick({
                 $clippingIndicator.Visibility = [System.Windows.Visibility]::Visible
             }
             else {
-                $clippingIndicator.Visibility = [System.Windows.Visibility]::Hidden
+                $clippingIndicator.Visibility = [System.Windows.Visibility]::Collapsed
             }
+        }
+
+        # 0. Compute zero-alloc telemetry snapshot (FFT, Vectorscope, Phase Correlation, BS.1770-4 LUFS)
+        if ($null -ne $session.Telemetry) {
+            $session.Telemetry.ComputeSnapshot($script:telemetrySnapshot)
+
+            # Update LUFS Readouts
+            if ($momentaryLufsText) {
+                $mStr = Format-LufsText $script:telemetrySnapshot.MomentaryLufs
+                if ($script:lastMomStr -ne $mStr) { $script:lastMomStr = $mStr; $momentaryLufsText.Text = $mStr }
+            }
+            if ($shortTermLufsText) {
+                $sStr = Format-LufsText $script:telemetrySnapshot.ShortTermLufs
+                if ($script:lastStStr -ne $sStr) { $script:lastStStr = $sStr; $shortTermLufsText.Text = $sStr }
+            }
+            if ($integratedLufsText) {
+                $iStr = Format-LufsText $script:telemetrySnapshot.IntegratedLufs
+                if ($script:lastIntStr -ne $iStr) { $script:lastIntStr = $iStr; $integratedLufsText.Text = $iStr }
+            }
+
+            # Update Phase Correlation Indicator
+            $corr = [Math]::Clamp([double]$script:telemetrySnapshot.PhaseCorrelation, -1.0, 1.0)
+            $corrBrush = if ($corr -lt -0.2) { $script:brushPhaseBad } elseif ($corr -lt 0.2) { $script:brushPhaseWarn } else { $script:brushPhaseGood }
+            if ($phaseCorrelationText) {
+                $cStr = if ($corr -ge 0.005) { "+$($corr.ToString('F2'))" } elseif ($corr -le -0.005) { $corr.ToString('F2') } else { "0.00" }
+                if ($script:lastCorrStr -ne $cStr) { $script:lastCorrStr = $cStr; $phaseCorrelationText.Text = $cStr }
+                $phaseCorrelationText.Foreground = $corrBrush
+            }
+            if ($phaseTrackCanvas -and $phaseTrackCanvas.ActualWidth -gt 4.0 -and $phaseThumbBorder -and $phaseFillRect) {
+                $cw = $phaseTrackCanvas.ActualWidth
+                $centerX = $cw * 0.5
+                $thumbX = (($corr + 1.0) * 0.5) * $cw
+                $thumbW = $phaseThumbBorder.Width
+                [System.Windows.Controls.Canvas]::SetLeft($phaseThumbBorder, [Math]::Clamp($thumbX - ($thumbW * 0.5), 0.0, [Math]::Max(0.0, $cw - $thumbW)))
+                $phaseThumbBorder.Background = $corrBrush
+                $phaseFillRect.Fill = $corrBrush
+                if ($thumbX -ge $centerX) {
+                    [System.Windows.Controls.Canvas]::SetLeft($phaseFillRect, $centerX)
+                    $phaseFillRect.Width = [Math]::Max(0.0, $thumbX - $centerX)
+                }
+                else {
+                    [System.Windows.Controls.Canvas]::SetLeft($phaseFillRect, $thumbX)
+                    $phaseFillRect.Width = [Math]::Max(0.0, $centerX - $thumbX)
+                }
+            }
+
+            # Render FFT Spectrum WriteableBitmap
+            if (Ensure-PixelSurface $script:specSurface $spectrumImage) {
+                [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderFftSpectrum(
+                    $script:telemetrySnapshot.SpectrumBandsDb,
+                    $script:telemetrySnapshot.SpectrumPeakHoldDb,
+                    $script:specSurface.Pixels,
+                    $script:specSurface.Width,
+                    $script:specSurface.Height)
+                $script:specSurface.Bitmap.WritePixels($script:specSurface.DirtyRect, $script:specSurface.Pixels, $script:specSurface.Stride, 0)
+            }
+
+            # Render Stereo Vectorscope WriteableBitmap (phosphor persistence preserved in Pixels)
+            if (Ensure-PixelSurface $script:vecSurface $vectorscopeImage) {
+                [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderVectorscope(
+                    $script:telemetrySnapshot.VectorX,
+                    $script:telemetrySnapshot.VectorY,
+                    $script:telemetrySnapshot.VectorCount,
+                    $script:vecSurface.Pixels,
+                    $script:vecSurface.Width,
+                    $script:vecSurface.Height)
+                $script:vecSurface.Bitmap.WritePixels($script:vecSurface.DirtyRect, $script:vecSurface.Pixels, $script:vecSurface.Stride, 0)
+            }
+        }
+
+        # Render Segmented LED Studio Meters WriteableBitmap
+        if (Ensure-PixelSurface $script:mtrSurface $metersImage) {
+            [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderStudioMeters(
+                $peakL, $peakR, $tpL, $tpR, $grDb,
+                $script:mtrSurface.Pixels,
+                $script:mtrSurface.Width,
+                $script:mtrSurface.Height)
+            $script:mtrSurface.Bitmap.WritePixels($script:mtrSurface.DirtyRect, $script:mtrSurface.Pixels, $script:mtrSurface.Stride, 0)
         }
 
         # 1. Render Time-Ruler (TimeRulerCanvas) - cached unless width, height, zoom or (in 'Alles' mode) rounded totalSec changed
@@ -909,24 +1153,24 @@ $timer.Add_Tick({
                         $lx = [Math]::Min($rw - 0.5, [Math]::Max(0.5, $x))
 
                         $line = New-Object System.Windows.Shapes.Line
-                        $line.X1 = $lx; $line.Y1 = $rh - 6; $line.X2 = $lx; $line.Y2 = $rh
+                        $line.X1 = $lx; $line.Y1 = $rh - 5; $line.X2 = $lx; $line.Y2 = $rh
                         $line.Stroke = $script:brushRulerTick
                         $line.StrokeThickness = 1
                         [void]$timeRulerCanvas.Children.Add($line)
 
                         $tb = New-Object System.Windows.Controls.TextBlock
-                        $tb.FontSize = 9
+                        $tb.FontSize = 8.5
                         $tb.Foreground = $script:brushRulerText
                         $tb.FontFamily = $script:rulerFontFamily
                         if ($script:currentZoomSeconds -gt 0) {
                             $offset = $winSec - $t
-                            $tb.Text = if ($offset -le 0.5) { "JETZT" } else { "-$([int]$offset)s" }
+                            $tb.Text = if ($offset -le 0.5) { "" } else { "-$([int]$offset)s" }
                         }
                         else {
                             $ts = [TimeSpan]::FromSeconds($t)
                             $tb.Text = if ($ts.TotalHours -ge 1) { $ts.ToString('hh\:mm\:ss') } else { $ts.ToString('mm\:ss') }
                         }
-                        $labelX = [Math]::Min($rw - 36.0, [Math]::Max(2.0, $x - 14.0))
+                        $labelX = [Math]::Min($rw - 34.0, [Math]::Max(2.0, $x - 14.0))
                         [System.Windows.Controls.Canvas]::SetLeft($tb, $labelX)
                         [System.Windows.Controls.Canvas]::SetTop($tb, 1)
                         [void]$timeRulerCanvas.Children.Add($tb)
@@ -937,122 +1181,40 @@ $timer.Add_Tick({
             }
         }
 
-        # 2. Render High-Resolution Waveform (WaveformCanvas) - 5 persistent Paths + frozen StreamGeometry
-        if ($waveformCanvas) {
-            $w = $waveformCanvas.ActualWidth
-            $h = $waveformCanvas.ActualHeight
-            if ($w -gt 20 -and $h -gt 20) {
-                $halfH = $h / 2.0
-                $maxAmpH = $halfH - 1.0
-
-                # Update static background grid lines ONLY when w or h changes
-                if ($w -ne $script:lastGridW -or $h -ne $script:lastGridH) {
-                    $script:lastGridW = $w
-                    $script:lastGridH = $h
-
-                    $script:waveCeilTop.X1 = 0; $script:waveCeilTop.Y1 = 0.5; $script:waveCeilTop.X2 = $w; $script:waveCeilTop.Y2 = 0.5
-                    $script:waveCeilBottom.X1 = 0; $script:waveCeilBottom.Y1 = $h - 0.5; $script:waveCeilBottom.X2 = $w; $script:waveCeilBottom.Y2 = $h - 0.5
-
-                    $g3 = $maxAmpH * (57.0 / 60.0)
-                    $script:waveLine3L.X1 = 0; $script:waveLine3L.Y1 = $halfH - $g3; $script:waveLine3L.X2 = $w; $script:waveLine3L.Y2 = $halfH - $g3
-                    $script:waveLine3R.X1 = 0; $script:waveLine3R.Y1 = $halfH + $g3; $script:waveLine3R.X2 = $w; $script:waveLine3R.Y2 = $halfH + $g3
-
-                    $g6 = $maxAmpH * (54.0 / 60.0)
-                    $script:waveLine6L.X1 = 0; $script:waveLine6L.Y1 = $halfH - $g6; $script:waveLine6L.X2 = $w; $script:waveLine6L.Y2 = $halfH - $g6
-                    $script:waveLine6R.X1 = 0; $script:waveLine6R.Y1 = $halfH + $g6; $script:waveLine6R.X2 = $w; $script:waveLine6R.Y2 = $halfH + $g6
-
-                    $script:waveCenterLine.X1 = 0; $script:waveCenterLine.Y1 = $halfH; $script:waveCenterLine.X2 = $w; $script:waveCenterLine.Y2 = $halfH
+        # 2. Render 3-Band RGB Spectral Waveform + Limiter GR Ribbon (WriteableBitmap) + Track Pin Overlay
+        if (Ensure-PixelSurface $script:waveSurface $waveformImage) {
+            $ww = $script:waveSurface.Width
+            $wh = $script:waveSurface.Height
+            $targetBuckets = [int][Math]::Min($ww, 1200)
+            if ($targetBuckets -gt 0) {
+                if ($null -eq $script:waveformBuckets -or $script:waveformBuckets.Length -ne $targetBuckets) {
+                    $script:waveformBuckets = [DjStudio.Core.Audio.WaveformBucket[]]::new($targetBuckets)
                 }
 
-                $targetBuckets = [int][Math]::Min([Math]::Floor($w), 800)
-                if ($targetBuckets -gt 0) {
-                    if ($null -eq $script:waveformBuckets -or $script:waveformBuckets.Length -ne $targetBuckets) {
-                        $script:waveformBuckets = [DjStudio.Core.Audio.WaveformBucket[]]::new($targetBuckets)
+                $totalSlices = $session.WaveformHistory.GetBuckets($script:waveformBuckets, $script:currentZoomSeconds)
+                $totalDur = $session.WaveformHistory.TotalDurationSeconds
+
+                if ($totalSlices -ne $script:lastWaveSlices -or $ww -ne $script:lastWaveW -or $wh -ne $script:lastWaveH -or $script:currentZoomSeconds -ne $script:lastWaveZoom -or $script:trackMarkersDirty) {
+                    $script:lastWaveSlices = $totalSlices
+                    $script:lastWaveW = $ww
+                    $script:lastWaveH = $wh
+                    $script:lastWaveZoom = $script:currentZoomSeconds
+
+                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderWaveform3Band(
+                        $script:waveformBuckets,
+                        $totalSlices,
+                        $script:currentZoomSeconds,
+                        $totalDur,
+                        $script:trackMarkerSeconds,
+                        $script:waveSurface.Pixels,
+                        $ww,
+                        $wh)
+                    $script:waveSurface.Bitmap.WritePixels($script:waveSurface.DirtyRect, $script:waveSurface.Pixels, $script:waveSurface.Stride, 0)
+
+                    if ($waveformCanvas) {
+                        Update-WaveformOverlay $waveformCanvas.ActualWidth $totalSlices $totalDur
                     }
-
-                    $totalSlices = $session.WaveformHistory.GetBuckets($script:waveformBuckets, $script:currentZoomSeconds)
-
-                    if ($totalSlices -ne $script:lastWaveSlices -or $w -ne $script:lastWaveW -or $h -ne $script:lastWaveH -or $script:currentZoomSeconds -ne $script:lastWaveZoom) {
-                        $script:lastWaveSlices = $totalSlices
-                        $script:lastWaveW = $w
-                        $script:lastWaveH = $h
-                        $script:lastWaveZoom = $script:currentZoomSeconds
-
-                        if ($totalSlices -le 0) {
-                            $script:wavePathPeakL.Data = $null
-                            $script:wavePathPeakR.Data = $null
-                            $script:wavePathRmsL.Data  = $null
-                            $script:wavePathRmsR.Data  = $null
-                            $script:wavePathClip.Data  = $null
-                        }
-                        else {
-                            $script:ptsPeakL.Clear()
-                            $script:ptsPeakR.Clear()
-                            $script:ptsRmsL.Clear()
-                            $script:ptsRmsR.Clear()
-
-                            $bw = $w / $targetBuckets
-                            $hasAnyClip = $false
-
-                            for ($i = 0; $i -lt $targetBuckets; $i++) {
-                                $b = $script:waveformBuckets[$i]
-                                $x = $i * $bw
-                                if ($b.HasClipped) { $hasAnyClip = $true }
-
-                                $rawPeakL = [Math]::Max([Math]::Abs($b.MinL), [Math]::Abs($b.MaxL))
-                                $rawPeakR = [Math]::Max([Math]::Abs($b.MinR), [Math]::Abs($b.MaxR))
-
-                                $ampPeakL = if ($rawPeakL -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakL, 0.0, 1.0), 0.72) } else { 0.0 }
-                                $ampPeakR = if ($rawPeakR -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakR, 0.0, 1.0), 0.72) } else { 0.0 }
-                                $ampRmsL  = if ($b.RmsL -gt 0.0)   { [Math]::Pow([Math]::Clamp($b.RmsL,   0.0, 1.0), 0.72) } else { 0.0 }
-                                $ampRmsR  = if ($b.RmsR -gt 0.0)   { [Math]::Pow([Math]::Clamp($b.RmsR,   0.0, 1.0), 0.72) } else { 0.0 }
-
-                                $script:ptsPeakL.Add([System.Windows.Point]::new($x, $halfH - ($ampPeakL * $maxAmpH)))
-                                $script:ptsPeakR.Add([System.Windows.Point]::new($x, $halfH + ($ampPeakR * $maxAmpH)))
-                                $script:ptsRmsL.Add([System.Windows.Point]::new($x,  $halfH - ($ampRmsL  * $maxAmpH)))
-                                $script:ptsRmsR.Add([System.Windows.Point]::new($x,  $halfH + ($ampRmsR  * $maxAmpH)))
-                            }
-
-                            $script:wavePathPeakL.Data = New-WaveformLayerGeometry $script:ptsPeakL $halfH $w
-                            $script:wavePathPeakR.Data = New-WaveformLayerGeometry $script:ptsPeakR $halfH $w
-                            $script:wavePathRmsL.Data  = New-WaveformLayerGeometry $script:ptsRmsL  $halfH $w
-                            $script:wavePathRmsR.Data  = New-WaveformLayerGeometry $script:ptsRmsR  $halfH $w
-
-                            if ($hasAnyClip) {
-                                $clipGeo = [System.Windows.Media.StreamGeometry]::new()
-                                $clipGeo.FillRule = [System.Windows.Media.FillRule]::Nonzero
-                                $clipCtx = $clipGeo.Open()
-                                try {
-                                    $barW = [Math]::Max(2.0, $bw)
-                                    for ($i = 0; $i -lt $targetBuckets; $i++) {
-                                        $b = $script:waveformBuckets[$i]
-                                        if ($b.HasClipped) {
-                                            $x0 = $i * $bw
-                                            $x1 = [Math]::Min($w, $x0 + $barW)
-                                            $rawPeakL = [Math]::Max([Math]::Abs($b.MinL), [Math]::Abs($b.MaxL))
-                                            $rawPeakR = [Math]::Max([Math]::Abs($b.MinR), [Math]::Abs($b.MaxR))
-                                            $ampL = if ($rawPeakL -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakL, 0.0, 1.0), 0.72) } else { 0.0 }
-                                            $ampR = if ($rawPeakR -gt 0.0) { [Math]::Pow([Math]::Clamp($rawPeakR, 0.0, 1.0), 0.72) } else { 0.0 }
-                                            $topY = $halfH - [Math]::Max($ampL * $maxAmpH, 3.0)
-                                            $botY = $halfH + [Math]::Max($ampR * $maxAmpH, 3.0)
-                                            $clipCtx.BeginFigure([System.Windows.Point]::new($x0, $topY), $true, $true)
-                                            $clipCtx.LineTo([System.Windows.Point]::new($x1, $topY), $false, $false)
-                                            $clipCtx.LineTo([System.Windows.Point]::new($x1, $botY), $false, $false)
-                                            $clipCtx.LineTo([System.Windows.Point]::new($x0, $botY), $false, $false)
-                                        }
-                                    }
-                                }
-                                finally {
-                                    $clipCtx.Close()
-                                }
-                                $clipGeo.Freeze()
-                                $script:wavePathClip.Data = $clipGeo
-                            }
-                            else {
-                                $script:wavePathClip.Data = $null
-                            }
-                        }
-                    }
+                    $script:trackMarkersDirty = $false
                 }
             }
         }
@@ -1146,7 +1308,9 @@ $exportTracklistBtn.Add_Click({ Show-MiniEditor })
 $metaTimer = New-Object System.Windows.Threading.DispatcherTimer
 $metaTimer.Interval = [TimeSpan]::FromMilliseconds(400)
 $metaTimer.Add_Tick({
-        $session.UpdateRekordboxDecks($metadata.ReadDecks())
+        $decks = $metadata.ReadDecks()
+        $session.UpdateRekordboxDecks($decks)
+        Update-LiveDeckStage $decks
         if ($session.IsRecording) { Update-TracklistDisplay }
     })
 $metaTimer.Start()

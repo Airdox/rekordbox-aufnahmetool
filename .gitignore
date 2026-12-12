@@ -4,3 +4,9 @@
 /.env
 /.env.*
 __pycache__/
+.vs/
+*.tmp
+*.partial
+*.user
+Thumbs.db
+.DS_Store

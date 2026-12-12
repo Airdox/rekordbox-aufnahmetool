@@ -87,6 +87,7 @@ namespace DjStudio.Core.Session
         public AudibilityFsm Tracklist => tracklistFsm;
         public Midi14BitParser Midi => midiParser;
         public WasapiCaptureEngine Audio => audioEngine;
+        public RealtimeTelemetryAnalyzer Telemetry => audioEngine?.Telemetry;
 
         public double CurrentRecordingSeconds => wavWriter?.DurationSeconds ?? 0.0;
         public long DroppedAudioPackets => ringBuffer.DroppedPackets;
@@ -198,6 +199,7 @@ namespace DjStudio.Core.Session
                 audioEngine.Stop();
                 ringBuffer.Reset();
                 waveformHistory.Clear();
+                audioEngine.Telemetry.ResetIntegrated();
                 audioEngine.CaptureToRingBuffer = true;
                 audioEngine.PauseWaveform = false;
                 audioEngine.Start(audioEndpoint, isCaptureFlow);

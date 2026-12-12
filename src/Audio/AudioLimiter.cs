@@ -54,6 +54,7 @@ namespace DjStudio.Core.Audio
 
         private readonly object syncRoot = new object();
         private float displayGainReductionDb = 0f;
+        private float lastBlockGrDb = 0f;
         private long limitingUntilTicks = 0;
         private long lastMeterTicks = 0;
 
@@ -79,6 +80,11 @@ namespace DjStudio.Core.Audio
         public double GainReductionDb
         {
             get { lock (syncRoot) return displayGainReductionDb; }
+        }
+
+        public float LastBlockGainReductionDb
+        {
+            get { lock (syncRoot) return lastBlockGrDb; }
         }
 
         public bool IsLimiting
@@ -112,6 +118,7 @@ namespace DjStudio.Core.Audio
             lock (syncRoot)
             {
                 displayGainReductionDb = 0f;
+                lastBlockGrDb = 0f;
                 limitingUntilTicks = 0;
                 lastMeterTicks = 0;
             }
@@ -136,6 +143,10 @@ namespace DjStudio.Core.Audio
         {
             if (!enabled || raw == null || raw.Length == 0 || info == null || numFrames <= 0)
             {
+                if (!enabled)
+                {
+                    lock (syncRoot) lastBlockGrDb = 0f;
+                }
                 return;
             }
 
@@ -250,6 +261,7 @@ namespace DjStudio.Core.Audio
 
             lock (syncRoot)
             {
+                lastBlockGrDb = blockGrDb;
                 displayGainReductionDb = Math.Max(blockGrDb, Math.Max(0f, displayGainReductionDb - meterDecay));
                 if (blockGrDb > 0.1f)
                 {
