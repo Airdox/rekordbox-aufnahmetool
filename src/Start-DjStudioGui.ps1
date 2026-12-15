@@ -1060,10 +1060,12 @@ $timer.Add_Tick({
 
         $lvl1 = if ($peakL -gt -60.0) { $peakL } else { -60.0 }
         $lvl2 = if ($peakR -gt -60.0) { $peakR } else { -60.0 }
+        $clampedTpL = if ($tpL -gt -60.0) { $tpL } else { -60.0 }
+        $clampedTpR = if ($tpR -gt -60.0) { $tpR } else { -60.0 }
         $lvl1Q = [int][Math]::Round($lvl1 * 10.0)
         $lvl2Q = [int][Math]::Round($lvl2 * 10.0)
-        $tpLQ  = [int][Math]::Round((if ($tpL -gt -60.0) { $tpL } else { -60.0 }) * 10.0)
-        $tpRQ  = [int][Math]::Round((if ($tpR -gt -60.0) { $tpR } else { -60.0 }) * 10.0)
+        $tpLQ  = [int][Math]::Round($clampedTpL * 10.0)
+        $tpRQ  = [int][Math]::Round($clampedTpR * 10.0)
         $grQ   = [int][Math]::Round($grDb * 10.0)
 
         $metersChanged = ($lvl1Q -ne $script:lastLvl1Q) -or ($lvl2Q -ne $script:lastLvl2Q) -or
