@@ -18,6 +18,83 @@ namespace DjStudio.Core.Audio
         private static readonly int GridColor = PackBgra(23, 32, 48);
         private static readonly int GridCenterColor = PackBgra(30, 42, 62);
         private static readonly int UnlitLedColor = PackBgra(19, 27, 41);
+        private static readonly int LedRed = PackBgra(239, 68, 68);
+        private static readonly int LedAmber = PackBgra(245, 158, 11);
+        private static readonly int LedTeal = PackBgra(16, 217, 168);
+        private static readonly int AmberLit = PackBgra(245, 158, 11);
+        private static readonly int AmberHot = PackBgra(251, 191, 36);
+        private static readonly int PinLineColor = PackBgra(148, 163, 184);
+        private static readonly int PinHeadColor = PackBgra(34, 211, 238);
+        private static readonly int ClipTipColor = PackBgra(255, 59, 92);
+        private static readonly int RibbonColor = PackBgra(245, 158, 11);
+        private static readonly int RefLineColor = PackBgra(100, 116, 139);
+
+        private const int PowLutSize = 2048;
+        private static readonly float[] Pow072Lut = BuildPow072Lut();
+        private static readonly float Off6Norm = MathF.Pow(0.5f, 0.72f);
+        private static readonly float Off12Norm = MathF.Pow(0.25f, 0.72f);
+
+        private static readonly byte[] Spec32R;
+        private static readonly byte[] Spec32G;
+        private static readonly byte[] Spec32B;
+
+        private sealed class VectorReticle
+        {
+            public readonly int Width;
+            public readonly int Height;
+            public readonly int[] Indices;
+            public readonly byte[] R;
+            public readonly byte[] G;
+            public readonly byte[] B;
+
+            public VectorReticle(int width, int height, int[] indices, byte[] r, byte[] g, byte[] b)
+            {
+                Width = width;
+                Height = height;
+                Indices = indices;
+                R = r;
+                G = g;
+                B = b;
+            }
+        }
+
+        private static volatile VectorReticle cachedReticle;
+        private static readonly object reticleLock = new object();
+
+        static TelemetryPixelRenderer()
+        {
+            const int defaultBands = TelemetrySnapshot.SpectrumBandCount;
+            Spec32R = new byte[defaultBands];
+            Spec32G = new byte[defaultBands];
+            Spec32B = new byte[defaultBands];
+            for (int b = 0; b < defaultBands; b++)
+            {
+                float t = defaultBands > 1 ? b / (float)(defaultBands - 1) : 0f;
+                GetSpectrumColor(t, out Spec32R[b], out Spec32G[b], out Spec32B[b]);
+            }
+        }
+
+        private static float[] BuildPow072Lut()
+        {
+            var lut = new float[PowLutSize + 1];
+            for (int i = 0; i <= PowLutSize; i++)
+            {
+                lut[i] = MathF.Pow(i / (float)PowLutSize, 0.72f);
+            }
+            return lut;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float FastPow072(float amp)
+        {
+            if (amp <= 0f) return 0f;
+            if (amp >= 1f) return 1f;
+            float scaled = amp * PowLutSize;
+            int idx = (int)scaled;
+            float frac = scaled - idx;
+            float v0 = Pow072Lut[idx];
+            return v0 + (Pow072Lut[idx + 1] - v0) * frac;
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int PackBgra(byte r, byte g, byte b, byte a = 255)
@@ -42,12 +119,11 @@ namespace DjStudio.Core.Audio
             float cy = height * 0.5f;
             float maxHalf = Math.Max(4f, height * 0.44f);
 
-            // Subtle horizontal dB grid lines (0 dB, -6 dB, -12 dB, center axis)
             int yCenter = (int)Math.Round(cy);
             int yTop0 = Math.Clamp((int)Math.Round(cy - maxHalf), 0, height - 1);
             int yBot0 = Math.Clamp((int)Math.Round(cy + maxHalf), 0, height - 1);
-            float off6 = MathF.Pow(0.5f, 0.72f) * maxHalf;
-            float off12 = MathF.Pow(0.25f, 0.72f) * maxHalf;
+            float off6 = Off6Norm * maxHalf;
+            float off12 = Off12Norm * maxHalf;
             int yTop6 = Math.Clamp((int)Math.Round(cy - off6), 0, height - 1);
             int yBot6 = Math.Clamp((int)Math.Round(cy + off6), 0, height - 1);
             int yTop12 = Math.Clamp((int)Math.Round(cy - off12), 0, height - 1);
@@ -125,11 +201,11 @@ namespace DjStudio.Core.Audio
 
                     float peakAmp = Math.Max(Math.Max(Math.Abs(b.MinL), Math.Abs(b.MaxL)),
                                              Math.Max(Math.Abs(b.MinR), Math.Abs(b.MaxR)));
-                    peakAmp = Math.Clamp(peakAmp, 0f, 1f);
+                    if (peakAmp > 1f) peakAmp = 1f;
                     float rmsAmp = Math.Clamp(Math.Max(b.RmsL, b.RmsR), 0f, peakAmp);
 
-                    float peakH = MathF.Pow(peakAmp, 0.72f) * maxHalf;
-                    float rmsH = MathF.Pow(rmsAmp, 0.72f) * maxHalf;
+                    float peakH = FastPow072(peakAmp) * maxHalf;
+                    float rmsH = FastPow072(rmsAmp) * maxHalf;
 
                     if (peakH >= 0.5f)
                     {
@@ -148,40 +224,47 @@ namespace DjStudio.Core.Audio
                             ClampByte(baseG + 28f),
                             ClampByte(baseB + 28f));
 
-                        for (int y = yPTop; y <= yPBot; y++)
+                        for (int y = yPTop; y < yRTop; y++)
                         {
-                            bool inRms = y >= yRTop && y <= yRBot;
-                            pixels[y * width + x] = inRms ? innerColor : outerColor;
+                            pixels[y * width + x] = outerColor;
+                        }
+                        int rmsEnd = Math.Min(yPBot, yRBot);
+                        for (int y = Math.Max(yPTop, yRTop); y <= rmsEnd; y++)
+                        {
+                            pixels[y * width + x] = innerColor;
+                        }
+                        for (int y = rmsEnd + 1; y <= yPBot; y++)
+                        {
+                            pixels[y * width + x] = outerColor;
                         }
 
                         if (b.HasClipped)
                         {
-                            int clipTip = PackBgra(255, 59, 92);
-                            pixels[yPTop * width + x] = clipTip;
-                            pixels[yPBot * width + x] = clipTip;
+                            pixels[yPTop * width + x] = ClipTipColor;
+                            pixels[yPBot * width + x] = ClipTipColor;
                         }
                     }
 
                     // Limiter Gain-Reduction ceiling ribbon dipping from top border (0..12 dB)
-                    float grNorm = Math.Clamp(b.GainReductionDb / 12f, 0f, 1f);
-                    int grY = (int)Math.Round(grNorm * maxRibbonDepth);
                     if (b.GainReductionDb > 0.05f)
                     {
-                        grY = Math.Clamp(Math.Max(1, grY), 1, height - 1);
+                        float grNorm = Math.Clamp(b.GainReductionDb / 12f, 0f, 1f);
+                        int grY = Math.Clamp(Math.Max(1, (int)Math.Round(grNorm * maxRibbonDepth)), 1, height - 1);
                         for (int y = 0; y < grY; y++)
                         {
-                            pixels[y * width + x] = AlphaBlend(pixels[y * width + x], 245, 158, 11, 0.24f);
+                            int idx = y * width + x;
+                            pixels[idx] = AlphaBlend(pixels[idx], 245, 158, 11, 0.24f);
                         }
                         int lineStart = prevGrY >= 0 ? Math.Min(prevGrY, grY) : grY;
                         int lineEnd = prevGrY >= 0 ? Math.Max(prevGrY, grY) : grY;
-                        int ribbonColor = PackBgra(245, 158, 11);
                         for (int y = lineStart; y <= lineEnd; y++)
                         {
-                            pixels[y * width + x] = ribbonColor;
+                            pixels[y * width + x] = RibbonColor;
                         }
                         if (grY + 1 < height)
                         {
-                            pixels[(grY + 1) * width + x] = AlphaBlend(pixels[(grY + 1) * width + x], 245, 158, 11, 0.55f);
+                            int idx = (grY + 1) * width + x;
+                            pixels[idx] = AlphaBlend(pixels[idx], 245, 158, 11, 0.55f);
                         }
                         prevGrY = grY;
                     }
@@ -196,8 +279,6 @@ namespace DjStudio.Core.Audio
             // Vertical track transition pins for trackMarkerSeconds inside visible window
             if (trackMarkerSeconds != null && trackMarkerSeconds.Length > 0 && tSpan > 0.0)
             {
-                int pinLineColor = PackBgra(148, 163, 184);
-                int pinHeadColor = PackBgra(34, 211, 238);
                 for (int m = 0; m < trackMarkerSeconds.Length; m++)
                 {
                     double tm = trackMarkerSeconds[m];
@@ -209,7 +290,8 @@ namespace DjStudio.Core.Audio
                     {
                         if ((y & 3) < 2)
                         {
-                            pixels[y * width + mx] = AlphaBlend(pixels[y * width + mx], 148, 163, 184, 0.80f);
+                            int idx = y * width + mx;
+                            pixels[idx] = AlphaBlend(pixels[idx], 148, 163, 184, 0.80f);
                         }
                     }
 
@@ -222,7 +304,7 @@ namespace DjStudio.Core.Audio
                             int px = mx + dx;
                             if (px >= 0 && px < width)
                             {
-                                pixels[dy * width + px] = dy == 0 ? pinLineColor : pinHeadColor;
+                                pixels[dy * width + px] = dy == 0 ? PinLineColor : PinHeadColor;
                             }
                         }
                     }
@@ -238,7 +320,8 @@ namespace DjStudio.Core.Audio
                 float alpha = dx == 0 ? 1.0f : (Math.Abs(dx) == 1 ? 0.55f : 0.18f);
                 for (int y = 0; y < height; y++)
                 {
-                    pixels[y * width + px] = AlphaBlend(pixels[y * width + px], 34, 211, 238, alpha);
+                    int idx = y * width + px;
+                    pixels[idx] = AlphaBlend(pixels[idx], 34, 211, 238, alpha);
                 }
             }
         }
@@ -276,6 +359,7 @@ namespace DjStudio.Core.Audio
             int bandCount = bandsDb.Length;
             float slotWidth = width / (float)bandCount;
             int gap = slotWidth >= 6f ? 2 : (slotWidth >= 3f ? 1 : 0);
+            bool useLut = bandCount == Spec32R.Length;
 
             for (int b = 0; b < bandCount; b++)
             {
@@ -284,9 +368,20 @@ namespace DjStudio.Core.Audio
                 if (x1 <= x0) x1 = x0 + 1;
                 x0 = Math.Clamp(x0, 0, width - 1);
                 x1 = Math.Clamp(x1, x0 + 1, width);
+                int barW = x1 - x0;
 
-                float tBand = bandCount > 1 ? b / (float)(bandCount - 1) : 0f;
-                GetSpectrumColor(tBand, out byte colR, out byte colG, out byte colB);
+                byte colR, colG, colB;
+                if (useLut)
+                {
+                    colR = Spec32R[b];
+                    colG = Spec32G[b];
+                    colB = Spec32B[b];
+                }
+                else
+                {
+                    float tBand = bandCount > 1 ? b / (float)(bandCount - 1) : 0f;
+                    GetSpectrumColor(tBand, out colR, out colG, out colB);
+                }
 
                 float db = Math.Clamp(bandsDb[b], -60f, 0f);
                 float level = (db + 60f) / 60f;
@@ -295,18 +390,15 @@ namespace DjStudio.Core.Audio
                 if (level > 0.005f)
                 {
                     int barSpan = Math.Max(1, height - barTop);
-                    for (int y = barTop; y < height; y++)
+                    float vertStep = 0.45f / barSpan;
+                    float vert = 1f;
+                    for (int y = barTop; y < height; y++, vert -= vertStep)
                     {
-                        float vert = 1f - ((y - barTop) / (float)barSpan) * 0.45f;
                         int barColor = PackBgra(
                             ClampByte(colR * vert),
                             ClampByte(colG * vert),
                             ClampByte(colB * vert));
-                        int rowOffset = y * width;
-                        for (int x = x0; x < x1; x++)
-                        {
-                            pixels[rowOffset + x] = barColor;
-                        }
+                        Array.Fill(pixels, barColor, y * width + x0, barW);
                     }
 
                     // Bright top bar edge
@@ -314,11 +406,7 @@ namespace DjStudio.Core.Audio
                         ClampByte(colR + 40f),
                         ClampByte(colG + 40f),
                         ClampByte(colB + 40f));
-                    int topRow = barTop * width;
-                    for (int x = x0; x < x1; x++)
-                    {
-                        pixels[topRow + x] = topEdgeColor;
-                    }
+                    Array.Fill(pixels, topEdgeColor, barTop * width + x0, barW);
                 }
 
                 // Floating peak-hold cap
@@ -335,13 +423,110 @@ namespace DjStudio.Core.Audio
                             ClampByte(235f + colB * 0.1f));
                         for (int dy = 0; dy < 2 && py + dy < height; dy++)
                         {
-                            int row = (py + dy) * width;
-                            for (int x = x0; x < x1; x++)
-                            {
-                                pixels[row + x] = capColor;
-                            }
+                            Array.Fill(pixels, capColor, (py + dy) * width + x0, barW);
                         }
                     }
+                }
+            }
+        }
+
+        private static VectorReticle GetOrBuildVectorReticle(int width, int height)
+        {
+            var current = cachedReticle;
+            if (current != null && current.Width == width && current.Height == height)
+            {
+                return current;
+            }
+
+            lock (reticleLock)
+            {
+                current = cachedReticle;
+                if (current != null && current.Width == width && current.Height == height)
+                {
+                    return current;
+                }
+
+                float cx = (width - 1) * 0.5f;
+                float cy = (height - 1) * 0.5f;
+                float radius = Math.Max(8f, Math.Min(width, height) * 0.44f);
+                int total = width * height;
+
+                var colorMask = new int[total];
+                DrawCircleToReticle(colorMask, width, height, cx, cy, radius * 0.5f, 24, 34, 52);
+                DrawCircleToReticle(colorMask, width, height, cx, cy, radius, 28, 40, 60);
+
+                int cxInt = (int)Math.Round(cx);
+                int cyInt = (int)Math.Round(cy);
+                int minX = Math.Clamp((int)Math.Round(cx - radius), 0, width - 1);
+                int maxX = Math.Clamp((int)Math.Round(cx + radius), 0, width - 1);
+                int minY = Math.Clamp((int)Math.Round(cy - radius), 0, height - 1);
+                int maxY = Math.Clamp((int)Math.Round(cy + radius), 0, height - 1);
+
+                for (int x = minX; x <= maxX; x++)
+                {
+                    BlendMaxPixel(colorMask, cyInt * width + x, 24, 34, 52);
+                }
+                for (int y = minY; y <= maxY; y++)
+                {
+                    BlendMaxPixel(colorMask, y * width + cxInt, 24, 34, 52);
+                }
+
+                int diagSteps = (int)Math.Ceiling(radius * 0.7071f);
+                for (int d = -diagSteps; d <= diagSteps; d++)
+                {
+                    int px1 = cxInt + d;
+                    int py1 = cyInt - d;
+                    if (px1 >= 0 && px1 < width && py1 >= 0 && py1 < height)
+                    {
+                        BlendMaxPixel(colorMask, py1 * width + px1, 28, 40, 60);
+                    }
+                    int py2 = cyInt + d;
+                    if (px1 >= 0 && px1 < width && py2 >= 0 && py2 < height)
+                    {
+                        BlendMaxPixel(colorMask, py2 * width + px1, 28, 40, 60);
+                    }
+                }
+
+                int count = 0;
+                for (int i = 0; i < total; i++)
+                {
+                    if (colorMask[i] != 0) count++;
+                }
+
+                var indices = new int[count];
+                var rArr = new byte[count];
+                var gArr = new byte[count];
+                var bArr = new byte[count];
+                int k = 0;
+                for (int i = 0; i < total; i++)
+                {
+                    int c = colorMask[i];
+                    if (c == 0) continue;
+                    indices[k] = i;
+                    rArr[k] = (byte)((c >> 16) & 0xFF);
+                    gArr[k] = (byte)((c >> 8) & 0xFF);
+                    bArr[k] = (byte)(c & 0xFF);
+                    k++;
+                }
+
+                var built = new VectorReticle(width, height, indices, rArr, gArr, bArr);
+                cachedReticle = built;
+                return built;
+            }
+        }
+
+        private static void DrawCircleToReticle(int[] mask, int width, int height, float cx, float cy, float radius,
+            byte r, byte g, byte b)
+        {
+            int steps = Math.Max(48, (int)Math.Ceiling(2.0 * Math.PI * radius));
+            for (int i = 0; i < steps; i++)
+            {
+                double ang = (2.0 * Math.PI * i) / steps;
+                int px = (int)Math.Round(cx + radius * Math.Cos(ang));
+                int py = (int)Math.Round(cy + radius * Math.Sin(ang));
+                if (px >= 0 && px < width && py >= 0 && py < height)
+                {
+                    BlendMaxPixel(mask, py * width + px, r, g, b);
                 }
             }
         }
@@ -366,6 +551,7 @@ namespace DjStudio.Core.Audio
                     pixels[i] = BgColor;
                     continue;
                 }
+                if (px == BgColor) continue;
                 int r = (px >> 16) & 0xFF;
                 int g = (px >> 8) & 0xFF;
                 int b = px & 0xFF;
@@ -375,48 +561,20 @@ namespace DjStudio.Core.Audio
                 pixels[i] = unchecked((int)0xFF000000 | (nr << 16) | (ng << 8) | nb);
             }
 
-            float cx = (width - 1) * 0.5f;
-            float cy = (height - 1) * 0.5f;
-            float radius = Math.Max(8f, Math.Min(width, height) * 0.44f);
-
-            // Polar rings (50% and 100%) using non-destructive max-blend so phosphor traces stay bright
-            DrawCircleMax(pixels, width, height, cx, cy, radius * 0.5f, 24, 34, 52);
-            DrawCircleMax(pixels, width, height, cx, cy, radius, 28, 40, 60);
-
-            // Crosshairs (M vertical, S horizontal) & L/R +/-45 deg axes
-            int cxInt = (int)Math.Round(cx);
-            int cyInt = (int)Math.Round(cy);
-            int minX = Math.Clamp((int)Math.Round(cx - radius), 0, width - 1);
-            int maxX = Math.Clamp((int)Math.Round(cx + radius), 0, width - 1);
-            int minY = Math.Clamp((int)Math.Round(cy - radius), 0, height - 1);
-            int maxY = Math.Clamp((int)Math.Round(cy + radius), 0, height - 1);
-
-            for (int x = minX; x <= maxX; x++)
+            // Cached non-destructive polar reticle
+            VectorReticle reticle = GetOrBuildVectorReticle(width, height);
+            int[] rIndices = reticle.Indices;
+            byte[] rR = reticle.R, rG = reticle.G, rB = reticle.B;
+            for (int i = 0; i < rIndices.Length; i++)
             {
-                BlendMaxPixel(pixels, cyInt * width + x, 24, 34, 52);
-            }
-            for (int y = minY; y <= maxY; y++)
-            {
-                BlendMaxPixel(pixels, y * width + cxInt, 24, 34, 52);
-            }
-
-            int diagSteps = (int)Math.Ceiling(radius * 0.7071f);
-            for (int d = -diagSteps; d <= diagSteps; d++)
-            {
-                int px1 = cxInt + d;
-                int py1 = cyInt - d;
-                if (px1 >= 0 && px1 < width && py1 >= 0 && py1 < height)
-                {
-                    BlendMaxPixel(pixels, py1 * width + px1, 28, 40, 60);
-                }
-                int py2 = cyInt + d;
-                if (px1 >= 0 && px1 < width && py2 >= 0 && py2 < height)
-                {
-                    BlendMaxPixel(pixels, py2 * width + px1, 28, 40, 60);
-                }
+                BlendMaxPixel(pixels, rIndices[i], rR[i], rG[i], rB[i]);
             }
 
             if (vecX == null || vecY == null || count <= 0) return;
+
+            float cx = (width - 1) * 0.5f;
+            float cy = (height - 1) * 0.5f;
+            float radius = Math.Max(8f, Math.Min(width, height) * 0.44f);
             int n = Math.Min(count, Math.Min(vecX.Length, vecY.Length));
             float scale = radius * 0.70710678f;
 
@@ -429,7 +587,6 @@ namespace DjStudio.Core.Audio
                 int px = Math.Clamp((int)Math.Round(cx + vx * scale), 0, width - 1);
                 int py = Math.Clamp((int)Math.Round(cy - vy * scale), 0, height - 1);
 
-                // Younger points glow brighter
                 float age = (i + 1) / (float)n;
                 float intensity = 0.45f + 0.55f * age;
 
@@ -470,63 +627,50 @@ namespace DjStudio.Core.Audio
 
             // -1 dBTP reference line across L & R meters
             int yMinus1Db = DbfsToY(-1.0, height);
-            int refColor = PackBgra(100, 116, 139);
-            for (int x = xL; x < xL + lrWidth && x < width; x++)
-            {
-                pixels[yMinus1Db * width + x] = refColor;
-            }
-            for (int x = xR; x < xR + lrWidth && x < width; x++)
-            {
-                pixels[yMinus1Db * width + x] = refColor;
-            }
+            int yMinus6Db = DbfsToY(-6.0, height);
+            if (xL < width) Array.Fill(pixels, RefLineColor, yMinus1Db * width + xL, Math.Min(lrWidth, width - xL));
+            if (xR < width) Array.Fill(pixels, RefLineColor, yMinus1Db * width + xR, Math.Min(lrWidth, width - xR));
 
-            DrawSegmentedLevelBar(pixels, width, height, xL, lrWidth, peakL, tpL);
-            DrawSegmentedLevelBar(pixels, width, height, xR, lrWidth, peakR, tpR);
+            DrawSegmentedLevelBar(pixels, width, height, xL, lrWidth, peakL, tpL, yMinus1Db, yMinus6Db);
+            DrawSegmentedLevelBar(pixels, width, height, xR, lrWidth, peakR, tpR, yMinus1Db, yMinus6Db);
             DrawSegmentedGrBar(pixels, width, height, xGr, grWidth, grDb);
 
             // Re-stamp subtle -1 dBTP reference tick on outer edges of L/R bars
-            if (xL > 0) pixels[yMinus1Db * width + (xL - 1)] = refColor;
-            if (xR + lrWidth < width) pixels[yMinus1Db * width + (xR + lrWidth)] = refColor;
+            if (xL > 0) pixels[yMinus1Db * width + (xL - 1)] = RefLineColor;
+            if (xR + lrWidth < width) pixels[yMinus1Db * width + (xR + lrWidth)] = RefLineColor;
         }
 
         private static void DrawSegmentedLevelBar(
             int[] pixels, int width, int height,
-            int xStart, int barWidth, double peakDbfs, double truePeakDbfs)
+            int xStart, int barWidth, double peakDbfs, double truePeakDbfs,
+            int yMinus1Db, int yMinus6Db)
         {
             double clampedPeak = Math.Clamp(peakDbfs, -60.0, 0.5);
             int litTopY = DbfsToY(clampedPeak, height);
             int tpTickY = DbfsToY(Math.Clamp(truePeakDbfs, -60.0, 0.5), height);
-            int xEnd = Math.Min(width, xStart + barWidth);
+            int spanW = Math.Min(barWidth, width - xStart);
+            if (spanW <= 0) return;
 
-            const int segPitch = 4; // 3px LED + 1px dark gap
+            bool isLit = clampedPeak > -59.5;
+            bool skipGap = height >= 24;
+
             for (int y = 0; y < height; y++)
             {
-                if (height >= 24 && (y % segPitch) == (segPitch - 1)) continue;
+                if (skipGap && (y & 3) == 3) continue;
 
-                double rowDbfs = YToDbfs(y, height);
                 int color;
-                if (y >= litTopY && clampedPeak > -59.5)
+                if (isLit && y >= litTopY)
                 {
-                    if (rowDbfs >= -1.0)
-                        color = PackBgra(239, 68, 68);   // Red >= -1 dBFS
-                    else if (rowDbfs >= -6.0)
-                        color = PackBgra(245, 158, 11);  // Amber -6..-1 dBFS
-                    else
-                        color = PackBgra(16, 217, 168);  // Teal/emerald < -6 dBFS
+                    color = y <= yMinus1Db ? LedRed : (y <= yMinus6Db ? LedAmber : LedTeal);
                 }
                 else
                 {
                     color = UnlitLedColor;
                 }
 
-                int rowOffset = y * width;
-                for (int x = xStart; x < xEnd; x++)
-                {
-                    pixels[rowOffset + x] = color;
-                }
+                Array.Fill(pixels, color, y * width + xStart, spanW);
             }
 
-            // True-Peak tick marker
             if (truePeakDbfs > -59.5)
             {
                 int tickColor = truePeakDbfs >= -1.0
@@ -534,11 +678,7 @@ namespace DjStudio.Core.Audio
                     : PackBgra(224, 242, 254);
                 for (int dy = 0; dy < 2 && tpTickY + dy < height; dy++)
                 {
-                    int row = (tpTickY + dy) * width;
-                    for (int x = xStart; x < xEnd; x++)
-                    {
-                        pixels[row + x] = tickColor;
-                    }
+                    Array.Fill(pixels, tickColor, (tpTickY + dy) * width + xStart, spanW);
                 }
             }
         }
@@ -551,25 +691,21 @@ namespace DjStudio.Core.Audio
             int litBottomY = clampedGr > 0.05
                 ? Math.Clamp((int)Math.Round((clampedGr / 12.0) * (height - 1)), 1, height - 1)
                 : -1;
-            int xEnd = Math.Min(width, xStart + barWidth);
+            int spanW = Math.Min(barWidth, width - xStart);
+            if (spanW <= 0) return;
 
-            int amberLit = PackBgra(245, 158, 11);
-            int amberHot = PackBgra(251, 191, 36);
-            const int segPitch = 4;
+            bool skipGap = height >= 24;
+            int midY = height >> 1;
 
             for (int y = 0; y < height; y++)
             {
-                if (height >= 24 && (y % segPitch) == (segPitch - 1)) continue;
+                if (skipGap && (y & 3) == 3) continue;
 
                 int color = y <= litBottomY
-                    ? (y > height * 0.5 ? amberHot : amberLit)
+                    ? (y > midY ? AmberHot : AmberLit)
                     : UnlitLedColor;
 
-                int rowOffset = y * width;
-                for (int x = xStart; x < xEnd; x++)
-                {
-                    pixels[rowOffset + x] = color;
-                }
+                Array.Fill(pixels, color, y * width + xStart, spanW);
             }
         }
 
@@ -578,14 +714,6 @@ namespace DjStudio.Core.Audio
         {
             double norm = Math.Clamp((dbfs + 60.0) / 60.0, 0.0, 1.0);
             return Math.Clamp((int)Math.Round((1.0 - norm) * (height - 1)), 0, height - 1);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static double YToDbfs(int y, int height)
-        {
-            if (height <= 1) return 0.0;
-            double norm = 1.0 - (y / (double)(height - 1));
-            return -60.0 + norm * 60.0;
         }
 
         private static void GetSpectrumColor(float t, out byte r, out byte g, out byte b)
@@ -625,14 +753,11 @@ namespace DjStudio.Core.Audio
             return 600.0;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void DrawHLine(int[] pixels, int width, int height, int y, int color)
         {
             if (y < 0 || y >= height) return;
-            int offset = y * width;
-            for (int x = 0; x < width; x++)
-            {
-                pixels[offset + x] = color;
-            }
+            Array.Fill(pixels, color, y * width, width);
         }
 
         private static void DrawVLine(int[] pixels, int width, int height, int x, int y0, int y1, int color)
@@ -643,22 +768,6 @@ namespace DjStudio.Core.Audio
             for (int y = start; y <= end; y++)
             {
                 pixels[y * width + x] = color;
-            }
-        }
-
-        private static void DrawCircleMax(int[] pixels, int width, int height, float cx, float cy, float radius,
-            byte r, byte g, byte b)
-        {
-            int steps = Math.Max(48, (int)Math.Ceiling(2.0 * Math.PI * radius));
-            for (int i = 0; i < steps; i++)
-            {
-                double ang = (2.0 * Math.PI * i) / steps;
-                int px = (int)Math.Round(cx + radius * Math.Cos(ang));
-                int py = (int)Math.Round(cy + radius * Math.Sin(ang));
-                if (px >= 0 && px < width && py >= 0 && py < height)
-                {
-                    BlendMaxPixel(pixels, py * width + px, r, g, b);
-                }
             }
         }
 

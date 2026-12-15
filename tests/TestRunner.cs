@@ -44,6 +44,7 @@ namespace DjStudio.Tests
             RunTest("Audio: 3-Band Spectral Crossover & Limiter GR Slice Tracking", TestWaveformThreeBandSpectralAndGr);
             RunTest("Audio: RealtimeTelemetryAnalyzer FFT, Vectorscope, Correlation & BS.1770 LUFS", TestRealtimeTelemetryAnalyzer);
             RunTest("Audio: TelemetryPixelRenderer BGRA32 Waveform, FFT, Vectorscope & Meters", TestTelemetryPixelRenderer);
+            RunTest("Audio: Silence Idle Gate, PCM32 Codec & Structural Versioning", TestOptimizationInvariants);
             RunTest("Export: CUE Sheet Cumulative Minutes > 60min & Track Formatting", TestLongTrackCueSheet);
             RunTest("Export: Codec-Specific Integrity & Duration Asymmetry Validation", TestExportValidatorIntegrity);
             RunTest("Export: Protection of Source WAV for WAV Target and Failure Scenarios", TestExportPipelineSourceWavProtection);
@@ -1320,6 +1321,76 @@ namespace DjStudio.Tests
             int mtrLit = 0;
             for (int i = 0; i < mtrPixels.Length; i++) if (mtrPixels[i] != bgColor) mtrLit++;
             Assert(mtrLit > 1000, $"Expected > 1000 non-background pixels in StudioMeters, got {mtrLit}");
+        }
+
+        private static void TestOptimizationInvariants()
+        {
+            // 1. Telemetry silence detection + wake-up + IntegratedLUFS cache consistency
+            var info = new AudioStreamInfo { SampleRate = 48000, Channels = 2, BitsPerSample = 32 };
+            var telemetry = new RealtimeTelemetryAnalyzer();
+            var snap = new TelemetrySnapshot();
+
+            byte[] block = new byte[480 * 2 * 4];
+            for (int i = 0; i < 480; i++)
+            {
+                float s = 0.5f * (float)Math.Sin(2.0 * Math.PI * 1000.0 * i / 48000.0);
+                BitConverter.TryWriteBytes(block.AsSpan(i * 8, 4), s);
+                BitConverter.TryWriteBytes(block.AsSpan(i * 8 + 4, 4), s);
+            }
+            telemetry.PushBlock(block, 480, info);
+            telemetry.ComputeSnapshot(snap);
+            Assert(snap.SpectrumActive, "Active sine should set SpectrumActive = true");
+            Assert(snap.VectorSignalActive, "Active sine should set VectorSignalActive = true");
+
+            // Push >= 4096 frames of silence (9 x 480 = 4320 frames) and decay snapshot until settled
+            Array.Clear(block, 0, block.Length);
+            for (int b = 0; b < 10; b++) telemetry.PushBlock(block, 480, info);
+            for (int tick = 0; tick < 35; tick++)
+            {
+                Thread.Sleep(110);
+                telemetry.ComputeSnapshot(snap);
+                if (!snap.SpectrumActive) break;
+            }
+            Assert(!snap.VectorSignalActive, "Sustained silence should set VectorSignalActive = false");
+            Assert(!snap.SpectrumActive, "Sustained silence after decay should settle SpectrumActive = false");
+
+            // 2. WaveformHistoryBuffer.Version and AudibilityFsm.StructuralVersion
+            var wf = new WaveformHistoryBuffer();
+            long v0 = wf.Version;
+            wf.AddSlice(-0.2f, 0.2f, -0.2f, 0.2f, 0.2f, 0.2f, false);
+            Assert(wf.Version > v0, "WaveformHistoryBuffer.Version must increment on AddSlice");
+            long v1 = wf.Version;
+            wf.Clear();
+            Assert(wf.Version > v1, "WaveformHistoryBuffer.Version must increment on Clear");
+
+            var fsm = new AudibilityFsm();
+            long fv0 = fsm.StructuralVersion;
+            fsm.SetDeckMetadata(1, "Track X", "Artist Y", true, 0.0);
+            fsm.UpdateFaders(1.0, 0.0, 0.5, 0.0);
+            fsm.Tick(10.5);
+            Assert(fsm.StructuralVersion > fv0, "AudibilityFsm.StructuralVersion must increment when track confirmed");
+
+            // 3. PCM 32-bit int limiter roundtrip check
+            var pcm32Info = new AudioStreamInfo
+            {
+                SampleRate = 48000,
+                Channels = 2,
+                BitsPerSample = 32,
+                RawWaveFormat = new byte[] { 1, 0 } // tag = 1 (PCM integer)
+            };
+            var limiter = new AudioLimiter(-1.0);
+            byte[] pcm32 = new byte[480 * 8];
+            for (int b = 0; b < 5; b++)
+            {
+                for (int i = 0; i < 480; i++)
+                {
+                    int v = (int)(1800000000.0 * Math.Sin(2.0 * Math.PI * 1000.0 * i / 48000.0));
+                    BitConverter.TryWriteBytes(pcm32.AsSpan(i * 8, 4), v);
+                    BitConverter.TryWriteBytes(pcm32.AsSpan(i * 8 + 4, 4), v);
+                }
+                limiter.ProcessBlock(pcm32, 480, pcm32Info);
+            }
+            Assert(limiter.GainReductionDb >= 0.0, "PCM32 limiter block should complete without errors");
         }
     }
 }

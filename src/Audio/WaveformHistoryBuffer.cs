@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace DjStudio.Core.Audio
 {
@@ -75,10 +76,16 @@ namespace DjStudio.Core.Audio
     {
         private readonly List<WaveformSlice> slices = new List<WaveformSlice>(18000);
         private readonly object syncRoot = new object();
+        private long version;
 
         public int Count
         {
             get { lock (syncRoot) return slices.Count; }
+        }
+
+        public long Version
+        {
+            get { lock (syncRoot) return version; }
         }
 
         public double TotalDurationSeconds
@@ -91,6 +98,7 @@ namespace DjStudio.Core.Audio
             lock (syncRoot)
             {
                 slices.Clear();
+                version++;
             }
         }
 
@@ -121,6 +129,7 @@ namespace DjStudio.Core.Audio
                     int removeCount = slices.Count - maxRetainedSlices;
                     slices.RemoveRange(0, removeCount);
                 }
+                version++;
             }
         }
 
@@ -221,9 +230,10 @@ namespace DjStudio.Core.Audio
             bool clipped = false;
             int count = 0;
 
-            for (int s = sStart; s < sEnd && s < totalSlices; s++)
+            int upper = Math.Min(sEnd, totalSlices);
+            for (int s = sStart; s < upper; s++)
             {
-                var slice = slices[s];
+                WaveformSlice slice = slices[s];
                 if (slice.MinL < minL) minL = slice.MinL;
                 if (slice.MaxL > maxL) maxL = slice.MaxL;
                 if (slice.MinR < minR) minR = slice.MinR;
@@ -240,20 +250,21 @@ namespace DjStudio.Core.Audio
                 count++;
             }
 
+            float invCount = count > 0 ? 1f / count : 0f;
             return new WaveformBucket
             {
                 MinL = minL,
                 MaxL = maxL,
                 MinR = minR,
                 MaxR = maxR,
-                RmsL = count > 0 ? (float)Math.Sqrt(sumSqRmsL / count) : 0f,
-                RmsR = count > 0 ? (float)Math.Sqrt(sumSqRmsR / count) : 0f,
+                RmsL = count > 0 ? MathF.Sqrt(sumSqRmsL * invCount) : 0f,
+                RmsR = count > 0 ? MathF.Sqrt(sumSqRmsR * invCount) : 0f,
                 PeakL = peakL,
                 PeakR = peakR,
                 HasClipped = clipped,
-                LowEnergy = count > 0 ? (float)Math.Sqrt(sumSqLow / count) : 0f,
-                MidEnergy = count > 0 ? (float)Math.Sqrt(sumSqMid / count) : 0f,
-                HighEnergy = count > 0 ? (float)Math.Sqrt(sumSqHigh / count) : 0f,
+                LowEnergy = count > 0 ? MathF.Sqrt(sumSqLow * invCount) : 0f,
+                MidEnergy = count > 0 ? MathF.Sqrt(sumSqMid * invCount) : 0f,
+                HighEnergy = count > 0 ? MathF.Sqrt(sumSqHigh * invCount) : 0f,
                 GainReductionDb = maxGr
             };
         }
@@ -265,8 +276,10 @@ namespace DjStudio.Core.Audio
     /// </summary>
     public sealed class WaveformAudioSampler
     {
-        private static readonly Guid IeeeFloatSubFormat = new Guid("00000003-0000-0010-8000-00aa00389b71");
         private const float SvfQ = 1.41421356f; // k = 1/Q = sqrt(2) for 2-pole Butterworth
+
+        private float[] scratchL = Array.Empty<float>();
+        private float[] scratchR = Array.Empty<float>();
 
         private float minL, maxL, minR, maxR;
         private double sumSqL, sumSqR;
@@ -329,136 +342,91 @@ namespace DjStudio.Core.Audio
         public void ProcessBlock(byte[] raw, int numFrames, AudioStreamInfo info, WaveformHistoryBuffer target,
             float currentTpL, float currentTpR, bool blockClipped, int maxRetainedSlices = 0, float blockGrDb = 0f)
         {
-            if (target == null || raw == null || raw.Length == 0 || info == null || numFrames <= 0) return;
-
-            if (info.SampleRate > 0 && info.SampleRate != configuredSampleRate)
+            if (target == null || info == null) return;
+            int count = AudioSampleCodec.DecodeStereo(raw, numFrames, info, ref scratchL, ref scratchR);
+            if (count > 0)
             {
-                ConfigureSampleRate(info.SampleRate);
-            }
-            if (blockGrDb > sliceMaxGrDb) sliceMaxGrDb = blockGrDb;
-
-            int framesPerSlice = Math.Max(1, (int)Math.Round(info.SampleRate * 0.020));
-            int channels = info.Channels;
-            int bits = info.BitsPerSample;
-            bool isFloat32 = bits == 32 && (info.SubFormat == IeeeFloatSubFormat ||
-                (info.SubFormat == Guid.Empty && (info.RawWaveFormat == null || info.RawWaveFormat.Length < 2 || BitConverter.ToUInt16(info.RawWaveFormat, 0) != 1)));
-
-            if (bits == 32 && isFloat32)
-            {
-                int step = channels * 4;
-                int limit = Math.Min(raw.Length, numFrames * step) - step;
-                for (int i = 0; i <= limit; i += step)
-                {
-                    float sL = BitConverter.ToSingle(raw, i);
-                    float sR = channels > 1 ? BitConverter.ToSingle(raw, i + 4) : sL;
-                    AccumulateSample(sL, sR, framesPerSlice, target, currentTpL, currentTpR, blockClipped, maxRetainedSlices, blockGrDb);
-                }
-            }
-            else if (bits == 16)
-            {
-                int step = channels * 2;
-                int limit = Math.Min(raw.Length, numFrames * step) - step;
-                const float norm16 = 1f / 32768f;
-                for (int i = 0; i <= limit; i += step)
-                {
-                    float sL = BitConverter.ToInt16(raw, i) * norm16;
-                    float sR = channels > 1 ? BitConverter.ToInt16(raw, i + 2) * norm16 : sL;
-                    AccumulateSample(sL, sR, framesPerSlice, target, currentTpL, currentTpR, blockClipped, maxRetainedSlices, blockGrDb);
-                }
-            }
-            else if (bits == 24)
-            {
-                int step = channels * 3;
-                int limit = Math.Min(raw.Length, numFrames * step) - step;
-                const float norm24 = 1f / 8388608f;
-                for (int i = 0; i <= limit; i += step)
-                {
-                    int rawL = (raw[i + 2] << 24) | (raw[i + 1] << 16) | (raw[i] << 8);
-                    float sL = (rawL >> 8) * norm24;
-                    float sR = sL;
-                    if (channels > 1)
-                    {
-                        int rawR = (raw[i + 5] << 24) | (raw[i + 4] << 16) | (raw[i + 3] << 8);
-                        sR = (rawR >> 8) * norm24;
-                    }
-                    AccumulateSample(sL, sR, framesPerSlice, target, currentTpL, currentTpR, blockClipped, maxRetainedSlices, blockGrDb);
-                }
-            }
-            else if (bits == 32)
-            {
-                int step = channels * 4;
-                int limit = Math.Min(raw.Length, numFrames * step) - step;
-                const double norm32 = 1.0 / 2147483648.0;
-                for (int i = 0; i <= limit; i += step)
-                {
-                    float sL = (float)(BitConverter.ToInt32(raw, i) * norm32);
-                    float sR = channels > 1 ? (float)(BitConverter.ToInt32(raw, i + 4) * norm32) : sL;
-                    AccumulateSample(sL, sR, framesPerSlice, target, currentTpL, currentTpR, blockClipped, maxRetainedSlices, blockGrDb);
-                }
+                ProcessFloatBlock(scratchL, scratchR, count, info.SampleRate, target, currentTpL, currentTpR,
+                    blockClipped, maxRetainedSlices, blockGrDb);
             }
         }
 
-        private void AccumulateSample(float sL, float sR, int framesPerSlice, WaveformHistoryBuffer target,
-            float currentTpL, float currentTpR, bool blockClipped, int maxRetainedSlices, float blockGrDb)
+        internal void ProcessFloatBlock(float[] left, float[] right, int frameCount, uint sampleRate,
+            WaveformHistoryBuffer target, float currentTpL, float currentTpR, bool blockClipped,
+            int maxRetainedSlices = 0, float blockGrDb = 0f)
         {
-            if (!float.IsFinite(sL)) sL = 0f;
-            if (!float.IsFinite(sR)) sR = 0f;
+            if (target == null || left == null || right == null || frameCount <= 0) return;
 
-            if (sL < minL) minL = sL;
-            if (sL > maxL) maxL = sL;
-            if (sR < minR) minR = sR;
-            if (sR > maxR) maxR = sR;
-            sumSqL += sL * sL;
-            sumSqR += sR * sR;
-            if (blockClipped || Math.Abs(sL) >= 0.999f || Math.Abs(sR) >= 0.999f)
+            if (sampleRate > 0 && sampleRate != configuredSampleRate)
             {
-                sliceClipped = true;
+                ConfigureSampleRate(sampleRate);
             }
 
-            // 3-band TPT State-Variable crossover on mono sum
-            float mono = (sL + sR) * 0.5f;
+            int framesPerSlice = Math.Max(1, (int)Math.Round(configuredSampleRate * 0.020));
+            float lA1 = lowA1, lA2 = lowA2, lA3 = lowA3;
+            float hA1 = highA1, hA2 = highA2, hA3 = highA3;
 
-            // Band 1: 250 Hz LPF (Low) + 250 Hz HPF (for Mid input)
-            float v3Low = mono - svfLowIc2;
-            float v1Low = lowA1 * svfLowIc1 + lowA2 * v3Low;
-            float v2Low = svfLowIc2 + lowA2 * svfLowIc1 + lowA3 * v3Low;
-            svfLowIc1 = 2f * v1Low - svfLowIc1;
-            svfLowIc2 = 2f * v2Low - svfLowIc2;
-            float low = v2Low;
-            float hp250 = mono - SvfQ * v1Low - v2Low;
-
-            // Band 2: 4 kHz HPF (High)
-            float v3High = mono - svfHighIc2;
-            float v1High = highA1 * svfHighIc1 + highA2 * v3High;
-            float v2High = svfHighIc2 + highA2 * svfHighIc1 + highA3 * v3High;
-            svfHighIc1 = 2f * v1High - svfHighIc1;
-            svfHighIc2 = 2f * v2High - svfHighIc2;
-            float high = mono - SvfQ * v1High - v2High;
-
-            // Band 3: 250 Hz HPF -> 4 kHz LPF (Mid bandpass)
-            float v3Mid = hp250 - svfMidIc2;
-            float v1Mid = highA1 * svfMidIc1 + highA2 * v3Mid;
-            float v2Mid = svfMidIc2 + highA2 * svfMidIc1 + highA3 * v3Mid;
-            svfMidIc1 = 2f * v1Mid - svfMidIc1;
-            svfMidIc2 = 2f * v2Mid - svfMidIc2;
-            float mid = v2Mid;
-
-            sumSqLow += low * low;
-            sumSqMid += mid * mid;
-            sumSqHigh += high * high;
-
-            framesInSlice++;
-            if (framesInSlice >= framesPerSlice)
+            for (int i = 0; i < frameCount; i++)
             {
-                float rmsL = (float)Math.Sqrt(sumSqL / framesInSlice);
-                float rmsR = (float)Math.Sqrt(sumSqR / framesInSlice);
-                float lowE = (float)Math.Sqrt(sumSqLow / framesInSlice);
-                float midE = (float)Math.Sqrt(sumSqMid / framesInSlice);
-                float highE = (float)Math.Sqrt(sumSqHigh / framesInSlice);
-                target.AddSlice(minL, maxL, minR, maxR, rmsL, rmsR, currentTpL, currentTpR, sliceClipped,
-                    lowE, midE, highE, sliceMaxGrDb, maxRetainedSlices);
-                ResetSliceAccumulators();
-                sliceMaxGrDb = blockGrDb;
+                if (blockGrDb > sliceMaxGrDb) sliceMaxGrDb = blockGrDb;
+                if (blockClipped) sliceClipped = true;
+
+                float sL = left[i];
+                float sR = right[i];
+
+                if (sL < minL) minL = sL;
+                if (sL > maxL) maxL = sL;
+                if (sR < minR) minR = sR;
+                if (sR > maxR) maxR = sR;
+                sumSqL += sL * sL;
+                sumSqR += sR * sR;
+                if (Math.Abs(sL) >= 0.999f || Math.Abs(sR) >= 0.999f)
+                {
+                    sliceClipped = true;
+                }
+
+                // 3-band TPT State-Variable crossover on mono sum
+                float mono = (sL + sR) * 0.5f;
+
+                float v3Low = mono - svfLowIc2;
+                float v1Low = lA1 * svfLowIc1 + lA2 * v3Low;
+                float v2Low = svfLowIc2 + lA2 * svfLowIc1 + lA3 * v3Low;
+                svfLowIc1 = 2f * v1Low - svfLowIc1;
+                svfLowIc2 = 2f * v2Low - svfLowIc2;
+                float low = v2Low;
+                float hp250 = mono - SvfQ * v1Low - v2Low;
+
+                float v3High = mono - svfHighIc2;
+                float v1High = hA1 * svfHighIc1 + hA2 * v3High;
+                float v2High = svfHighIc2 + hA2 * svfHighIc1 + hA3 * v3High;
+                svfHighIc1 = 2f * v1High - svfHighIc1;
+                svfHighIc2 = 2f * v2High - svfHighIc2;
+                float high = mono - SvfQ * v1High - v2High;
+
+                float v3Mid = hp250 - svfMidIc2;
+                float v1Mid = hA1 * svfMidIc1 + hA2 * v3Mid;
+                float v2Mid = svfMidIc2 + hA2 * svfMidIc1 + hA3 * v3Mid;
+                svfMidIc1 = 2f * v1Mid - svfMidIc1;
+                svfMidIc2 = 2f * v2Mid - svfMidIc2;
+                float mid = v2Mid;
+
+                sumSqLow += low * low;
+                sumSqMid += mid * mid;
+                sumSqHigh += high * high;
+
+                framesInSlice++;
+                if (framesInSlice >= framesPerSlice)
+                {
+                    double invN = 1.0 / framesInSlice;
+                    float rmsL = (float)Math.Sqrt(sumSqL * invN);
+                    float rmsR = (float)Math.Sqrt(sumSqR * invN);
+                    float lowE = (float)Math.Sqrt(sumSqLow * invN);
+                    float midE = (float)Math.Sqrt(sumSqMid * invN);
+                    float highE = (float)Math.Sqrt(sumSqHigh * invN);
+                    target.AddSlice(minL, maxL, minR, maxR, rmsL, rmsR, currentTpL, currentTpR, sliceClipped,
+                        lowE, midE, highE, sliceMaxGrDb, maxRetainedSlices);
+                    ResetSliceAccumulators();
+                }
             }
         }
     }

@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = './artifacts/recordings',
@@ -442,8 +442,14 @@ $openFolderBtn.Add_Click({
 
 $script:trackMarkerSeconds = [double[]]::new(0)
 $script:trackMarkersDirty = $true
+$script:lastTracklistVersion = -1L
 
 function Update-TracklistDisplay {
+    param([switch] $Force)
+    $ver = $session.TracklistVersion
+    if (-not $Force -and $ver -eq $script:lastTracklistVersion) { return }
+    $script:lastTracklistVersion = $ver
+
     $entries = $session.GetConfirmedTracks()
     $markersChanged = ($script:trackMarkerSeconds.Length -ne $entries.Count)
     if ($markersChanged) {
@@ -537,7 +543,7 @@ $script:stopTask = $null
 function Show-RecordingResult {
     param($result)
 
-    Update-TracklistDisplay
+    Update-TracklistDisplay -Force
     $recordButton.IsEnabled = $true
     $endpointCombo.IsEnabled = $true
     $formatCombo.IsEnabled = $true
@@ -550,7 +556,7 @@ function Show-RecordingResult {
         $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($result.FinalAudioPath))"
         if ($statusDot) { $statusDot.Fill = $script:brushStatusReady }
         $audibilityText.Text = 'FERTIG'
-        $audibilityText.Foreground = [System.Windows.Media.Brushes]::MediumSeaGreen
+        $audibilityText.Foreground = $script:brushStatusReady
         $timeText.Text = [TimeSpan]::FromSeconds($result.DurationSeconds).ToString('hh\:mm\:ss')
         if ($reExportBtn) { $reExportBtn.IsEnabled = $false }
     }
@@ -746,7 +752,9 @@ $recordButton.Add_Click({
         }
 
         $trackItems.Clear()
-        Update-TracklistDisplay
+        Update-TracklistDisplay -Force
+        $script:lastSecInt = -1
+        $script:lastAudStateKey = ''
         $script:lastFinalizedSession = $null
         if ($reExportBtn) { $reExportBtn.IsEnabled = $false }
         $recordButton.IsEnabled = $false
@@ -759,7 +767,7 @@ $recordButton.Add_Click({
         $statusMsgText.Text = "● Aufnahme läuft · $($endpointCombo.SelectedItem.Content)"
         if ($statusDot) { $statusDot.Fill = $script:brushStatusRec }
         $audibilityText.Text = "AUFNAHME"
-        $audibilityText.Foreground = [System.Windows.Media.Brushes]::Red
+        $audibilityText.Foreground = $script:brushStatusRec
     })
 
 # Pause Button Click
@@ -792,7 +800,7 @@ $stopButton.Add_Click({
         $script:lastFinalizedSession = $finalized
         if ($reExportBtn) { $reExportBtn.IsEnabled = $true }
         Start-LiveMonitoring
-        Update-TracklistDisplay
+        Update-TracklistDisplay -Force
 
         if (-not $finalized.Succeeded) {
             $statusMsgText.Text = "❌ Aufnahme-Fehler: $($finalized.ErrorMessage)"
@@ -814,7 +822,7 @@ $stopButton.Add_Click({
             $statusMsgText.Text = "✔ Unkomprimierte WAV gesichert: $([System.IO.Path]::GetFileName($finalized.SourceWavPath))"
             if ($statusDot) { $statusDot.Fill = $script:brushStatusReady }
             $audibilityText.Text = "WAV GESICHERT"
-            $audibilityText.Foreground = [System.Windows.Media.Brushes]::MediumSeaGreen
+            $audibilityText.Foreground = $script:brushStatusReady
             $recordButton.IsEnabled = $true
             $endpointCombo.IsEnabled = $true
             $formatCombo.IsEnabled = $true
@@ -830,6 +838,7 @@ $script:lastRulerH = -1.0
 $script:lastRulerZoom = -1.0
 $script:lastRulerTotalSec = -1
 $script:lastWaveSlices = -1
+$script:lastWaveVer = -1L
 $script:lastWaveW = -1
 $script:lastWaveH = -1
 $script:lastWaveZoom = -1.0
@@ -838,16 +847,31 @@ $script:waveformBuckets = $null
 $script:telemetrySnapshot = [DjStudio.Core.Audio.TelemetrySnapshot]::new()
 
 # Pre-allocated WriteableBitmap + int[] pixel surfaces (lazy resize only on ActualWidth/ActualHeight change)
-$script:waveSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
-$script:specSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
-$script:vecSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
-$script:mtrSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty }
+$script:waveSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:specSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:vecSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:mtrSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
 
+$script:lastSecInt = -1
+$script:lastCh1Q = -1
+$script:lastCh2Q = -1
+$script:lastXfQ = -1
+$script:lastAudStateKey = ''
+$script:lastLvl1Q = -9999
+$script:lastLvl2Q = -9999
+$script:lastTpLQ = -9999
+$script:lastTpRQ = -9999
+$script:lastGrQ = -9999
+$script:lastClipVis = $false
 $script:lastMomStr = ''
 $script:lastStStr = ''
 $script:lastIntStr = ''
-$script:lastCorrStr = ''
+$script:lastCorrQ = -9999
+$script:lastPhaseW = -1.0
 $script:lastGrText = ''
+$script:lastDropoutKey = ''
+$script:specSettled = $false
+$script:vecFadeFrames = 1
 
 function Ensure-PixelSurface {
     param(
@@ -869,7 +893,11 @@ function Ensure-PixelSurface {
         $surface.Height = $h
         $surface.Stride = $w * 4
         $surface.DirtyRect = [System.Windows.Int32Rect]::new(0, 0, $w, $h)
+        $surface.JustResized = $true
         $imageCtrl.Source = $bmp
+    }
+    else {
+        $surface.JustResized = $false
     }
     return $true
 }
@@ -915,6 +943,7 @@ function Update-WaveformOverlay {
 
     $markers = $script:trackMarkerSeconds
     $markerCount = if ($null -ne $markers) { $markers.Length } else { 0 }
+    if ($markerCount -eq 0 -and $script:pinBadgePool.Count -eq 0) { return }
 
     $effectiveDuration = if ($totalDurationSec -gt 0.0) { $totalDurationSec } else { $totalSlices * 0.020 }
     $tSpan = if ($script:currentZoomSeconds -gt 0.0) { $script:currentZoomSeconds } else { [Math]::Max(1.0, $effectiveDuration) }
@@ -977,31 +1006,49 @@ $timer.Add_Tick({
         }
 
         if ($session.IsRecording) {
-            $timeText.Text = [TimeSpan]::FromSeconds($session.CurrentRecordingSeconds).ToString('hh\:mm\:ss')
+            $recSec = $session.CurrentRecordingSeconds
+            $secInt = [int][Math]::Floor($recSec)
+            if ($secInt -ne $script:lastSecInt) {
+                $script:lastSecInt = $secInt
+                $timeText.Text = [TimeSpan]::FromSeconds($secInt).ToString('hh\:mm\:ss')
+            }
         }
 
-        # MIDI Fader updates
+        # MIDI Fader updates (dirty-checked)
         $ch1 = $session.Channel1Fader
         $ch2 = $session.Channel2Fader
         $xf = $session.Crossfader
 
-        $ch1FaderBar.Value = $ch1 * 100.0
-        $ch1FaderText.Text = "$([Math]::Round($ch1 * 100)) %"
+        $ch1Q = [int][Math]::Round($ch1 * 100.0)
+        if ($ch1Q -ne $script:lastCh1Q) {
+            $script:lastCh1Q = $ch1Q
+            $ch1FaderBar.Value = $ch1Q
+            $ch1FaderText.Text = "$ch1Q %"
+        }
 
-        $ch2FaderBar.Value = $ch2 * 100.0
-        $ch2FaderText.Text = "$([Math]::Round($ch2 * 100)) %"
+        $ch2Q = [int][Math]::Round($ch2 * 100.0)
+        if ($ch2Q -ne $script:lastCh2Q) {
+            $script:lastCh2Q = $ch2Q
+            $ch2FaderBar.Value = $ch2Q
+            $ch2FaderText.Text = "$ch2Q %"
+        }
 
-        $crossfaderBar.Value = $xf * 100.0
-        $crossfaderText.Text = if ($xf -lt 0.40) { "Links (Deck 1)" } elseif ($xf -gt 0.60) { "Rechts (Deck 2)" } else { "Mitte" }
+        $xfQ = [int][Math]::Round($xf * 100.0)
+        if ($xfQ -ne $script:lastXfQ) {
+            $script:lastXfQ = $xfQ
+            $crossfaderBar.Value = $xfQ
+            $crossfaderText.Text = if ($xf -lt 0.40) { "Links (Deck 1)" } elseif ($xf -gt 0.60) { "Rechts (Deck 2)" } else { "Mitte" }
+        }
 
-        # Audibility badge
+        # Audibility badge (dirty-checked)
         if ($session.IsRecording) {
             $d1 = $session.Tracklist.Deck1.State -eq [DjStudio.Core.Tracklist.DeckPlayState]::ActivePlaying
             $d2 = $session.Tracklist.Deck2.State -eq [DjStudio.Core.Tracklist.DeckPlayState]::ActivePlaying
-            if ($d1 -and $d2) { $audibilityText.Text = "DECK 1 & 2 HÖRBAR" }
-            elseif ($d1) { $audibilityText.Text = "DECK 1 HÖRBAR" }
-            elseif ($d2) { $audibilityText.Text = "DECK 2 HÖRBAR" }
-            else { $audibilityText.Text = "ÜBERGANG / DROPOUT" }
+            $audKey = if ($d1 -and $d2) { "DECK 1 & 2 HÖRBAR" } elseif ($d1) { "DECK 1 HÖRBAR" } elseif ($d2) { "DECK 2 HÖRBAR" } else { "ÜBERGANG / DROPOUT" }
+            if ($audKey -ne $script:lastAudStateKey) {
+                $script:lastAudStateKey = $audKey
+                $audibilityText.Text = $audKey
+            }
         }
 
         # Real Audio Stereo Meters & True Peak / Clipping Detection (ITU-R BS.1770)
@@ -1013,20 +1060,29 @@ $timer.Add_Tick({
 
         $lvl1 = if ($peakL -gt -60.0) { $peakL } else { -60.0 }
         $lvl2 = if ($peakR -gt -60.0) { $peakR } else { -60.0 }
+        $lvl1Q = [int][Math]::Round($lvl1 * 10.0)
+        $lvl2Q = [int][Math]::Round($lvl2 * 10.0)
+        $tpLQ  = [int][Math]::Round((if ($tpL -gt -60.0) { $tpL } else { -60.0 }) * 10.0)
+        $tpRQ  = [int][Math]::Round((if ($tpR -gt -60.0) { $tpR } else { -60.0 }) * 10.0)
+        $grQ   = [int][Math]::Round($grDb * 10.0)
 
-        $meterLeftBar.Value = $lvl1
-        $meterRightBar.Value = $lvl2
-        $meterLeftText.Text = if ($lvl1 -le -59.0) { "-inf dB" } else { "$($lvl1.ToString('F1')) dB" }
-        $meterRightText.Text = if ($lvl2 -le -59.0) { "-inf dB" } else { "$($lvl2.ToString('F1')) dB" }
+        $metersChanged = ($lvl1Q -ne $script:lastLvl1Q) -or ($lvl2Q -ne $script:lastLvl2Q) -or
+                         ($tpLQ -ne $script:lastTpLQ) -or ($tpRQ -ne $script:lastTpRQ) -or ($grQ -ne $script:lastGrQ)
 
-        # True Peak (4x Oversampled Inter-Sample Peak) dBFS Readout
-        if ($peakDbfsText) {
+        if ($lvl1Q -ne $script:lastLvl1Q) {
+            $meterLeftBar.Value = $lvl1
+            $meterLeftText.Text = if ($lvl1 -le -59.0) { "-inf dB" } else { "$($lvl1.ToString('F1')) dB" }
+        }
+        if ($lvl2Q -ne $script:lastLvl2Q) {
+            $meterRightBar.Value = $lvl2
+            $meterRightText.Text = if ($lvl2 -le -59.0) { "-inf dB" } else { "$($lvl2.ToString('F1')) dB" }
+        }
+        if ($peakDbfsText -and ($tpLQ -ne $script:lastTpLQ -or $tpRQ -ne $script:lastTpRQ)) {
             $t1 = if ($tpL -le -59.0) { "-inf" } else { $tpL.ToString("F1") }
             $t2 = if ($tpR -le -59.0) { "-inf" } else { $tpR.ToString("F1") }
             $peakDbfsText.Text = "L: $t1 | R: $t2 dBFS"
         }
-
-        if ($meterGrText) {
+        if ($meterGrText -and $grQ -ne $script:lastGrQ) {
             $grLabel = if ($grDb -ge 0.05) { "-$($grDb.ToString('F1')) dB" } else { "0.0 dB" }
             if ($script:lastGrText -ne $grLabel) {
                 $script:lastGrText = $grLabel
@@ -1034,99 +1090,126 @@ $timer.Add_Tick({
             }
         }
 
+        $script:lastLvl1Q = $lvl1Q
+        $script:lastLvl2Q = $lvl2Q
+        $script:lastTpLQ  = $tpLQ
+        $script:lastTpRQ  = $tpRQ
+        $script:lastGrQ   = $grQ
+
         # Live True-Peak Limiter Status Badge
         Update-LimiterStatusBadge
 
-        # Clipping Detection with 2-second latch
+        # Clipping Detection with 2-second latch (dirty-checked)
+        $nowTicks = [System.Environment]::TickCount64
         $isClippingNow = $session.IsClipping -or ($session.PeakLeft -ge 0.999) -or ($session.PeakRight -ge 0.999) -or ($session.TruePeakLeft -ge 1.0) -or ($session.TruePeakRight -ge 1.0)
         if ($isClippingNow) {
-            $script:clippingUntil = [System.Environment]::TickCount64 + 2000
+            $script:clippingUntil = $nowTicks + 2000
         }
         if ($clippingIndicator) {
-            if ([System.Environment]::TickCount64 -lt $script:clippingUntil) {
-                $clippingIndicator.Visibility = [System.Windows.Visibility]::Visible
-            }
-            else {
-                $clippingIndicator.Visibility = [System.Windows.Visibility]::Collapsed
+            $clipVis = $nowTicks -lt $script:clippingUntil
+            if ($clipVis -ne $script:lastClipVis) {
+                $script:lastClipVis = $clipVis
+                $clippingIndicator.Visibility = if ($clipVis) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
             }
         }
 
         # 0. Compute zero-alloc telemetry snapshot (FFT, Vectorscope, Phase Correlation, BS.1770-4 LUFS)
         if ($null -ne $session.Telemetry) {
-            $session.Telemetry.ComputeSnapshot($script:telemetrySnapshot)
+            $snap = $script:telemetrySnapshot
+            $session.Telemetry.ComputeSnapshot($snap)
 
             # Update LUFS Readouts
             if ($momentaryLufsText) {
-                $mStr = Format-LufsText $script:telemetrySnapshot.MomentaryLufs
+                $mStr = Format-LufsText $snap.MomentaryLufs
                 if ($script:lastMomStr -ne $mStr) { $script:lastMomStr = $mStr; $momentaryLufsText.Text = $mStr }
             }
             if ($shortTermLufsText) {
-                $sStr = Format-LufsText $script:telemetrySnapshot.ShortTermLufs
+                $sStr = Format-LufsText $snap.ShortTermLufs
                 if ($script:lastStStr -ne $sStr) { $script:lastStStr = $sStr; $shortTermLufsText.Text = $sStr }
             }
             if ($integratedLufsText) {
-                $iStr = Format-LufsText $script:telemetrySnapshot.IntegratedLufs
+                $iStr = Format-LufsText $snap.IntegratedLufs
                 if ($script:lastIntStr -ne $iStr) { $script:lastIntStr = $iStr; $integratedLufsText.Text = $iStr }
             }
 
-            # Update Phase Correlation Indicator
-            $corr = [Math]::Clamp([double]$script:telemetrySnapshot.PhaseCorrelation, -1.0, 1.0)
-            $corrBrush = if ($corr -lt -0.2) { $script:brushPhaseBad } elseif ($corr -lt 0.2) { $script:brushPhaseWarn } else { $script:brushPhaseGood }
-            if ($phaseCorrelationText) {
-                $cStr = if ($corr -ge 0.005) { "+$($corr.ToString('F2'))" } elseif ($corr -le -0.005) { $corr.ToString('F2') } else { "0.00" }
-                if ($script:lastCorrStr -ne $cStr) { $script:lastCorrStr = $cStr; $phaseCorrelationText.Text = $cStr }
-                $phaseCorrelationText.Foreground = $corrBrush
-            }
-            if ($phaseTrackCanvas -and $phaseTrackCanvas.ActualWidth -gt 4.0 -and $phaseThumbBorder -and $phaseFillRect) {
-                $cw = $phaseTrackCanvas.ActualWidth
-                $centerX = $cw * 0.5
-                $thumbX = (($corr + 1.0) * 0.5) * $cw
-                $thumbW = $phaseThumbBorder.Width
-                [System.Windows.Controls.Canvas]::SetLeft($phaseThumbBorder, [Math]::Clamp($thumbX - ($thumbW * 0.5), 0.0, [Math]::Max(0.0, $cw - $thumbW)))
-                $phaseThumbBorder.Background = $corrBrush
-                $phaseFillRect.Fill = $corrBrush
-                if ($thumbX -ge $centerX) {
-                    [System.Windows.Controls.Canvas]::SetLeft($phaseFillRect, $centerX)
-                    $phaseFillRect.Width = [Math]::Max(0.0, $thumbX - $centerX)
+            # Update Phase Correlation Indicator (dirty-checked)
+            $corr = [Math]::Clamp([double]$snap.PhaseCorrelation, -1.0, 1.0)
+            $corrQ = [int][Math]::Round($corr * 100.0)
+            $cw = if ($phaseTrackCanvas) { $phaseTrackCanvas.ActualWidth } else { 0.0 }
+            if ($corrQ -ne $script:lastCorrQ -or $cw -ne $script:lastPhaseW) {
+                $script:lastCorrQ = $corrQ
+                $script:lastPhaseW = $cw
+                $corrBrush = if ($corr -lt -0.2) { $script:brushPhaseBad } elseif ($corr -lt 0.2) { $script:brushPhaseWarn } else { $script:brushPhaseGood }
+                if ($phaseCorrelationText) {
+                    $cStr = if ($corr -ge 0.005) { "+$($corr.ToString('F2'))" } elseif ($corr -le -0.005) { $corr.ToString('F2') } else { "0.00" }
+                    if ($script:lastCorrStr -ne $cStr) { $script:lastCorrStr = $cStr; $phaseCorrelationText.Text = $cStr }
+                    $phaseCorrelationText.Foreground = $corrBrush
                 }
-                else {
-                    [System.Windows.Controls.Canvas]::SetLeft($phaseFillRect, $thumbX)
-                    $phaseFillRect.Width = [Math]::Max(0.0, $centerX - $thumbX)
+                if ($cw -gt 4.0 -and $phaseThumbBorder -and $phaseFillRect) {
+                    $centerX = $cw * 0.5
+                    $thumbX = (($corr + 1.0) * 0.5) * $cw
+                    $thumbW = $phaseThumbBorder.Width
+                    [System.Windows.Controls.Canvas]::SetLeft($phaseThumbBorder, [Math]::Clamp($thumbX - ($thumbW * 0.5), 0.0, [Math]::Max(0.0, $cw - $thumbW)))
+                    $phaseThumbBorder.Background = $corrBrush
+                    $phaseFillRect.Fill = $corrBrush
+                    if ($thumbX -ge $centerX) {
+                        [System.Windows.Controls.Canvas]::SetLeft($phaseFillRect, $centerX)
+                        $phaseFillRect.Width = [Math]::Max(0.0, $thumbX - $centerX)
+                    }
+                    else {
+                        [System.Windows.Controls.Canvas]::SetLeft($phaseFillRect, $thumbX)
+                        $phaseFillRect.Width = [Math]::Max(0.0, $centerX - $thumbX)
+                    }
                 }
             }
 
-            # Render FFT Spectrum WriteableBitmap
+            # Render FFT Spectrum WriteableBitmap (skip when settled & not resized)
             if (Ensure-PixelSurface $script:specSurface $spectrumImage) {
-                [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderFftSpectrum(
-                    $script:telemetrySnapshot.SpectrumBandsDb,
-                    $script:telemetrySnapshot.SpectrumPeakHoldDb,
-                    $script:specSurface.Pixels,
-                    $script:specSurface.Width,
-                    $script:specSurface.Height)
-                $script:specSurface.Bitmap.WritePixels($script:specSurface.DirtyRect, $script:specSurface.Pixels, $script:specSurface.Stride, 0)
+                if ($script:specSurface.JustResized -or $snap.SpectrumActive -or -not $script:specSettled) {
+                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderFftSpectrum(
+                        $snap.SpectrumBandsDb,
+                        $snap.SpectrumPeakHoldDb,
+                        $script:specSurface.Pixels,
+                        $script:specSurface.Width,
+                        $script:specSurface.Height)
+                    $script:specSurface.Bitmap.WritePixels($script:specSurface.DirtyRect, $script:specSurface.Pixels, $script:specSurface.Stride, 0)
+                    $script:specSettled = -not $snap.SpectrumActive
+                }
             }
 
-            # Render Stereo Vectorscope WriteableBitmap (phosphor persistence preserved in Pixels)
+            # Render Stereo Vectorscope WriteableBitmap (skip once phosphor decay finishes)
             if (Ensure-PixelSurface $script:vecSurface $vectorscopeImage) {
-                [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderVectorscope(
-                    $script:telemetrySnapshot.VectorX,
-                    $script:telemetrySnapshot.VectorY,
-                    $script:telemetrySnapshot.VectorCount,
-                    $script:vecSurface.Pixels,
-                    $script:vecSurface.Width,
-                    $script:vecSurface.Height)
-                $script:vecSurface.Bitmap.WritePixels($script:vecSurface.DirtyRect, $script:vecSurface.Pixels, $script:vecSurface.Stride, 0)
+                if ($snap.VectorSignalActive -and $snap.VectorCount -gt 0) {
+                    $script:vecFadeFrames = 45
+                }
+                elseif ($script:vecSurface.JustResized -and $script:vecFadeFrames -eq 0) {
+                    $script:vecFadeFrames = 1
+                }
+
+                if ($script:vecFadeFrames -gt 0) {
+                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderVectorscope(
+                        $snap.VectorX,
+                        $snap.VectorY,
+                        $snap.VectorCount,
+                        $script:vecSurface.Pixels,
+                        $script:vecSurface.Width,
+                        $script:vecSurface.Height)
+                    $script:vecSurface.Bitmap.WritePixels($script:vecSurface.DirtyRect, $script:vecSurface.Pixels, $script:vecSurface.Stride, 0)
+                    $script:vecFadeFrames--
+                }
             }
         }
 
-        # Render Segmented LED Studio Meters WriteableBitmap
+        # Render Segmented LED Studio Meters WriteableBitmap (skip when quantized levels unchanged & not resized)
         if (Ensure-PixelSurface $script:mtrSurface $metersImage) {
-            [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderStudioMeters(
-                $peakL, $peakR, $tpL, $tpR, $grDb,
-                $script:mtrSurface.Pixels,
-                $script:mtrSurface.Width,
-                $script:mtrSurface.Height)
-            $script:mtrSurface.Bitmap.WritePixels($script:mtrSurface.DirtyRect, $script:mtrSurface.Pixels, $script:mtrSurface.Stride, 0)
+            if ($metersChanged -or $script:mtrSurface.JustResized) {
+                [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderStudioMeters(
+                    $peakL, $peakR, $tpL, $tpR, $grDb,
+                    $script:mtrSurface.Pixels,
+                    $script:mtrSurface.Width,
+                    $script:mtrSurface.Height)
+                $script:mtrSurface.Bitmap.WritePixels($script:mtrSurface.DirtyRect, $script:mtrSurface.Pixels, $script:mtrSurface.Stride, 0)
+            }
         }
 
         # 1. Render Time-Ruler (TimeRulerCanvas) - cached unless width, height, zoom or (in 'Alles' mode) rounded totalSec changed
@@ -1181,20 +1264,22 @@ $timer.Add_Tick({
             }
         }
 
-        # 2. Render 3-Band RGB Spectral Waveform + Limiter GR Ribbon (WriteableBitmap) + Track Pin Overlay
+        # 2. Render 3-Band RGB Spectral Waveform + Limiter GR Ribbon (only aggregate buckets when version/size/zoom/markers changed!)
         if (Ensure-PixelSurface $script:waveSurface $waveformImage) {
             $ww = $script:waveSurface.Width
             $wh = $script:waveSurface.Height
-            $targetBuckets = [int][Math]::Min($ww, 1200)
-            if ($targetBuckets -gt 0) {
-                if ($null -eq $script:waveformBuckets -or $script:waveformBuckets.Length -ne $targetBuckets) {
-                    $script:waveformBuckets = [DjStudio.Core.Audio.WaveformBucket[]]::new($targetBuckets)
-                }
+            $waveVerNow = $session.WaveformHistory.Version
+            if ($script:waveSurface.JustResized -or $waveVerNow -ne $script:lastWaveVer -or $ww -ne $script:lastWaveW -or $wh -ne $script:lastWaveH -or $script:currentZoomSeconds -ne $script:lastWaveZoom -or $script:trackMarkersDirty) {
+                $targetBuckets = [int][Math]::Min($ww, 1200)
+                if ($targetBuckets -gt 0) {
+                    if ($null -eq $script:waveformBuckets -or $script:waveformBuckets.Length -ne $targetBuckets) {
+                        $script:waveformBuckets = [DjStudio.Core.Audio.WaveformBucket[]]::new($targetBuckets)
+                    }
 
-                $totalSlices = $session.WaveformHistory.GetBuckets($script:waveformBuckets, $script:currentZoomSeconds)
-                $totalDur = $session.WaveformHistory.TotalDurationSeconds
+                    $totalSlices = $session.WaveformHistory.GetBuckets($script:waveformBuckets, $script:currentZoomSeconds)
+                    $totalDur = $totalSlices * 0.020
 
-                if ($totalSlices -ne $script:lastWaveSlices -or $ww -ne $script:lastWaveW -or $wh -ne $script:lastWaveH -or $script:currentZoomSeconds -ne $script:lastWaveZoom -or $script:trackMarkersDirty) {
+                    $script:lastWaveVer = $waveVerNow
                     $script:lastWaveSlices = $totalSlices
                     $script:lastWaveW = $ww
                     $script:lastWaveH = $wh
@@ -1219,8 +1304,13 @@ $timer.Add_Tick({
             }
         }
 
+        $dropped = $session.DroppedAudioPackets
         $bufPct = if ($session.Audio.RingBuffer.Capacity -gt 0) { [int]($session.Audio.RingBuffer.Count * 100 / $session.Audio.RingBuffer.Capacity) } else { 0 }
-        $dropoutText.Text = "Dropouts: $($session.DroppedAudioPackets) | Puffer: $bufPct%"
+        $dropKey = "$dropped|$bufPct"
+        if ($dropKey -ne $script:lastDropoutKey) {
+            $script:lastDropoutKey = $dropKey
+            $dropoutText.Text = "Dropouts: $dropped | Puffer: $bufPct%"
+        }
     })
 $timer.Start()
 

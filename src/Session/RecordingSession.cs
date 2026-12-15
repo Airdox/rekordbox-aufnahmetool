@@ -85,6 +85,7 @@ namespace DjStudio.Core.Session
         public bool IsRecording => isRecording;
         public bool IsPaused => isPaused;
         public AudibilityFsm Tracklist => tracklistFsm;
+        public long TracklistVersion => tracklistFsm.StructuralVersion;
         public Midi14BitParser Midi => midiParser;
         public WasapiCaptureEngine Audio => audioEngine;
         public RealtimeTelemetryAnalyzer Telemetry => audioEngine?.Telemetry;
@@ -417,6 +418,7 @@ namespace DjStudio.Core.Session
                     {
                         wavWriter.WritePacket(packet);
                     }
+                    audioEngine?.RecyclePacketBuffer(packet.Data);
                 }
                 else
                 {

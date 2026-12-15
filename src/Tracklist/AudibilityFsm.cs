@@ -130,6 +130,9 @@ namespace DjStudio.Core.Tracklist
         private readonly List<TrackEntry> confirmedTracks = new List<TrackEntry>();
         private readonly Dictionary<string, double> confirmedTrackTimes = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private int nextTrackId = 1;
+        private long structuralVersion;
+
+        public long StructuralVersion => System.Threading.Interlocked.Read(ref structuralVersion);
 
         public double Channel1Fader { get; private set; }
         public double Channel2Fader { get; private set; }
@@ -196,6 +199,7 @@ namespace DjStudio.Core.Tracklist
             confirmedTracks.Clear();
             confirmedTrackTimes.Clear();
             nextTrackId = 1;
+            System.Threading.Interlocked.Increment(ref structuralVersion);
         }
 
         public void SetDeckMetadata(int deckNumber, string title, string artist, bool? isPlaying = null,
@@ -211,7 +215,11 @@ namespace DjStudio.Core.Tracklist
             if (trackChanged)
             {
                 var finished = deck.Terminate(currentTime);
-                if (finished != null) OnTrackCompleted?.Invoke(finished);
+                if (finished != null)
+                {
+                    System.Threading.Interlocked.Increment(ref structuralVersion);
+                    OnTrackCompleted?.Invoke(finished);
+                }
             }
 
             deck.CurrentTitle = title;
@@ -238,6 +246,7 @@ namespace DjStudio.Core.Tracklist
                 deck.CurrentEntry.Title = title;
                 if (!string.IsNullOrWhiteSpace(artist)) deck.CurrentEntry.Artist = artist;
                 deck.CurrentEntry.IsConfident = true;
+                System.Threading.Interlocked.Increment(ref structuralVersion);
                 OnTrackUpdated?.Invoke(deck.CurrentEntry);
             }
         }
@@ -309,6 +318,7 @@ namespace DjStudio.Core.Tracklist
             {
                 deck.ConfirmActive(currentTime, nextTrackId++);
                 confirmedTracks.Add(deck.CurrentEntry);
+                System.Threading.Interlocked.Increment(ref structuralVersion);
                 OnTrackConfirmed?.Invoke(deck.CurrentEntry);
             }
         }
@@ -361,6 +371,7 @@ namespace DjStudio.Core.Tracklist
                         var finished = deck.Terminate(currentTime);
                         if (finished != null)
                         {
+                            System.Threading.Interlocked.Increment(ref structuralVersion);
                             OnTrackCompleted?.Invoke(finished);
                         }
                     }
@@ -380,10 +391,18 @@ namespace DjStudio.Core.Tracklist
             }
 
             var t1 = deck1.Terminate(currentTime);
-            if (t1 != null) OnTrackCompleted?.Invoke(t1);
+            if (t1 != null)
+            {
+                System.Threading.Interlocked.Increment(ref structuralVersion);
+                OnTrackCompleted?.Invoke(t1);
+            }
 
             var t2 = deck2.Terminate(currentTime);
-            if (t2 != null) OnTrackCompleted?.Invoke(t2);
+            if (t2 != null)
+            {
+                System.Threading.Interlocked.Increment(ref structuralVersion);
+                OnTrackCompleted?.Invoke(t2);
+            }
         }
     }
 }

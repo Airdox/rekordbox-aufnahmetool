@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -57,7 +58,12 @@ namespace DjStudio.Core.Audio
         public RealtimeTelemetryAnalyzer Telemetry => telemetry;
 
         private readonly WaveformAudioSampler waveformSampler = new WaveformAudioSampler();
+        private readonly ConcurrentQueue<byte[]> packetPool = new ConcurrentQueue<byte[]>();
+        private int packetPoolBytes;
+        private int packetPoolCount;
         private byte[] monitorScratchBuffer = Array.Empty<byte>();
+        private float[] dspLeft = Array.Empty<float>();
+        private float[] dspRight = Array.Empty<float>();
         private AutoResetEvent packetEnqueuedSignal;
 
         public WaveformHistoryBuffer WaveformHistory { get; set; }
@@ -279,7 +285,45 @@ namespace DjStudio.Core.Audio
             truePeakMeter.Reset();
             limiter.Reset();
             waveformSampler.Reset();
+            ClearPacketPool();
             OnStopped?.Invoke();
+        }
+
+        private byte[] RentPacketBuffer(int byteCount)
+        {
+            if (Volatile.Read(ref packetPoolBytes) == byteCount && packetPool.TryDequeue(out byte[] pooled))
+            {
+                Interlocked.Decrement(ref packetPoolCount);
+                if (pooled.Length == byteCount)
+                {
+                    return pooled;
+                }
+            }
+            return new byte[byteCount];
+        }
+
+        internal void RecyclePacketBuffer(byte[] buffer)
+        {
+            if (buffer == null || buffer.Length == 0 || !isRunning) return;
+            if (Volatile.Read(ref packetPoolBytes) != buffer.Length)
+            {
+                ClearPacketPool();
+                Volatile.Write(ref packetPoolBytes, buffer.Length);
+            }
+            if (Volatile.Read(ref packetPoolCount) < 64)
+            {
+                Interlocked.Increment(ref packetPoolCount);
+                packetPool.Enqueue(buffer);
+            }
+        }
+
+        private void ClearPacketPool()
+        {
+            while (packetPool.TryDequeue(out _))
+            {
+                Interlocked.Decrement(ref packetPoolCount);
+            }
+            Volatile.Write(ref packetPoolCount, 0);
         }
 
         private void CaptureLoop(string endpointNameOrId, bool isCaptureFlow)
@@ -371,7 +415,7 @@ namespace DjStudio.Core.Audio
                 byte[] raw;
                 if (enqueue)
                 {
-                    raw = new byte[byteCount];
+                    raw = RentPacketBuffer(byteCount);
                 }
                 else
                 {
@@ -393,32 +437,48 @@ namespace DjStudio.Core.Audio
 
                 capture.ReleaseBuffer(numFrames);
 
-                // 1. Apply lookahead True-Peak Limiter BEFORE metering, waveform, and disk recording
-                limiter.ProcessBlock(raw, (int)numFrames, StreamInfo);
+                var currentStreamInfo = StreamInfo;
+                int frames = AudioSampleCodec.DecodeStereo(raw, (int)numFrames, currentStreamInfo, ref dspLeft, ref dspRight);
 
-                // 2. Measure post-limiter True Peak & Sample Peak
-                truePeakMeter.ProcessBlock(raw, (int)numFrames, StreamInfo);
-
-                // 2b. Feed zero-alloc DSP telemetry (FFT, Vectorscope, ITU-R BS.1770-4 LUFS)
-                telemetry.PushBlock(raw, (int)numFrames, StreamInfo);
-
-                // 3. Feed audio-clock-locked 20ms waveform slices directly from capture thread
-                var wf = WaveformHistory;
-                if (wf != null && !PauseWaveform)
+                if (frames > 0)
                 {
-                    waveformSampler.ProcessBlock(
-                        raw, (int)numFrames, StreamInfo, wf,
-                        truePeakMeter.TruePeakL, truePeakMeter.TruePeakR,
-                        truePeakMeter.LastBlockClipped,
-                        enqueue ? 0 : MaxMonitoringWaveformSlices,
-                        limiter.LastBlockGainReductionDb);
+                    // 1. Apply lookahead True-Peak Limiter ONCE on shared float buffers
+                    bool limited = limiter.ProcessFloatBlock(dspLeft, dspRight, frames, currentStreamInfo.SampleRate);
+                    if (limited && enqueue)
+                    {
+                        AudioSampleCodec.EncodeStereo(dspLeft, dspRight, frames, currentStreamInfo, raw);
+                    }
+
+                    // 2. Measure post-limiter True Peak & Sample Peak
+                    truePeakMeter.ProcessFloatBlock(dspLeft, dspRight, frames);
+
+                    // 2b. Feed zero-alloc DSP telemetry (FFT, Vectorscope, ITU-R BS.1770-4 LUFS)
+                    telemetry.PushFloatBlock(dspLeft, dspRight, frames, currentStreamInfo.SampleRate);
+
+                    // 3. Feed audio-clock-locked 20ms waveform slices directly from capture thread
+                    var wf = WaveformHistory;
+                    if (wf != null && !PauseWaveform)
+                    {
+                        waveformSampler.ProcessFloatBlock(
+                            dspLeft, dspRight, frames, currentStreamInfo.SampleRate, wf,
+                            truePeakMeter.TruePeakL, truePeakMeter.TruePeakR,
+                            truePeakMeter.LastBlockClipped,
+                            enqueue ? 0 : MaxMonitoringWaveformSlices,
+                            limiter.LastBlockGainReductionDb);
+                    }
                 }
 
                 if (enqueue)
                 {
                     var packet = new AudioPacket(raw, (int)numFrames, (long)qpc, devPos, flags);
-                    ringBuffer.TryEnqueue(packet);
-                    packetEnqueuedSignal?.Set();
+                    if (ringBuffer.TryEnqueue(packet))
+                    {
+                        packetEnqueuedSignal?.Set();
+                    }
+                    else
+                    {
+                        RecyclePacketBuffer(raw);
+                    }
                     if (packet.IsDiscontinuity) TotalDiscontinuities++;
                 }
                 else if ((flags & 0x1) != 0)

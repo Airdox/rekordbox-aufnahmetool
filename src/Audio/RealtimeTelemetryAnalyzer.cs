@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 namespace DjStudio.Core.Audio
@@ -19,12 +20,14 @@ namespace DjStudio.Core.Audio
         public double ShortTermLufs { get; set; } = -70.0;
         public double IntegratedLufs { get; set; } = -70.0;
         public uint SampleRate { get; set; } = 48000;
+        public bool SpectrumActive { get; set; }
+        public bool VectorSignalActive { get; set; }
     }
 
     /// <summary>
     /// Thread-safe, zero-heap-allocation audio telemetry analyzer.
-    /// Fed on the WASAPI capture thread via PushBlock; computes FFT spectrum, M/S vectorscope,
-    /// phase correlation, and ITU-R BS.1770-4 K-weighted LUFS on demand on the UI thread.
+    /// Fed on the WASAPI capture thread via PushBlock / PushFloatBlock; computes FFT spectrum,
+    /// M/S vectorscope, phase correlation, and ITU-R BS.1770-4 K-weighted LUFS on demand on the UI thread.
     /// </summary>
     public sealed class RealtimeTelemetryAnalyzer
     {
@@ -38,15 +41,18 @@ namespace DjStudio.Core.Audio
         private const float MinSpectrumDb = -60f;
         private const double MinLufs = -70.0;
 
-        private static readonly Guid IeeeFloatSubFormat = new Guid("00000003-0000-0010-8000-00aa00389b71");
-
         private readonly object syncRoot = new object();
+
+        // Reusable scratch buffers for standalone PushBlock(byte[]) calls
+        private float[] scratchL = Array.Empty<float>();
+        private float[] scratchR = Array.Empty<float>();
 
         // Audio-thread circular buffer (4096 stereo frames)
         private readonly float[] ringL = new float[RingCapacity];
         private readonly float[] ringR = new float[RingCapacity];
         private int ringWritePos;
         private int ringFilled;
+        private int nonSilentFramesRemaining;
 
         // ITU-R BS.1770-4 K-weighting biquads (Stage 1: High-shelf, Stage 2: High-pass RLB)
         private uint configuredSampleRate;
@@ -66,6 +72,7 @@ namespace DjStudio.Core.Audio
         // Session-wide BS.1770-4 gated loudness histogram (zero-alloc)
         private readonly double[] histSum = new double[HistBins];
         private readonly int[] histCount = new int[HistBins];
+        private long histVersion;
 
         // Pre-allocated UI-thread FFT & snapshot scratch buffers (never touched by audio thread)
         private readonly float[] snapL = new float[FftSize];
@@ -86,8 +93,21 @@ namespace DjStudio.Core.Audio
         private readonly double[] snapBinEnergies = new double[LufsBinCount];
         private readonly double[] snapHistSum = new double[HistBins];
         private readonly int[] snapHistCount = new int[HistBins];
+
+        // Precomputed FFT band-mapping tables (updated only when SampleRate changes)
+        private uint bandMapSampleRate;
+        private readonly bool[] bandIsInterp = new bool[BandCount];
+        private readonly int[] bandBinStart = new int[BandCount];
+        private readonly int[] bandBinEnd = new int[BandCount];
+        private readonly double[] bandInterpFrac = new double[BandCount];
+        private int[] bandWeightOffsets = new int[BandCount];
+        private double[] bandFlatWeights = Array.Empty<double>();
+
+        private long lastIntegratedHistVersion = -1;
+        private double cachedIntegratedLufs = MinLufs;
         private float smoothedCorrelation;
         private bool hasCorrelationSample;
+        private bool spectrumSettled = true;
         private long lastSnapshotTicks;
 
         public RealtimeTelemetryAnalyzer()
@@ -95,12 +115,13 @@ namespace DjStudio.Core.Audio
             InitFftTables();
             InitBandTables();
             ConfigureSampleRate(48000);
+            BuildBandMap(48000);
             Reset();
         }
 
         private void InitFftTables()
         {
-            int bits = 11; // 2^11 = 2048
+            const int bits = 11; // 2^11 = 2048
             for (int i = 0; i < FftSize; i++)
             {
                 fftWindow[i] = 0.5f * (1f - (float)Math.Cos(2.0 * Math.PI * i / (FftSize - 1)));
@@ -136,6 +157,48 @@ namespace DjStudio.Core.Audio
                 smoothedBandsDb[b] = MinSpectrumDb;
                 peakHoldDb[b] = MinSpectrumDb;
             }
+        }
+
+        private void BuildBandMap(uint sampleRate)
+        {
+            if (sampleRate == 0) sampleRate = 48000;
+            bandMapSampleRate = sampleRate;
+            int halfBins = FftSize / 2;
+            double binHz = sampleRate / (double)FftSize;
+
+            var weights = new List<double>(halfBins * 2);
+            for (int b = 0; b < BandCount; b++)
+            {
+                double bLow = bandLowHz[b] / binHz;
+                double bHigh = bandHighHz[b] / binHz;
+
+                if (bHigh - bLow < 1.0)
+                {
+                    bandIsInterp[b] = true;
+                    double bCenter = 0.5 * (bLow + bHigh);
+                    int idx0 = Math.Clamp((int)Math.Floor(bCenter), 1, halfBins - 1);
+                    bandBinStart[b] = idx0;
+                    bandBinEnd[b] = idx0;
+                    bandInterpFrac[b] = Math.Clamp(bCenter - idx0, 0.0, 1.0);
+                    bandWeightOffsets[b] = -1;
+                }
+                else
+                {
+                    bandIsInterp[b] = false;
+                    int startBin = Math.Clamp((int)Math.Floor(bLow), 1, halfBins);
+                    int endBin = Math.Clamp((int)Math.Ceiling(bHigh), startBin, halfBins);
+                    bandBinStart[b] = startBin;
+                    bandBinEnd[b] = endBin;
+                    bandWeightOffsets[b] = weights.Count;
+                    for (int k = startBin; k <= endBin; k++)
+                    {
+                        double lo = Math.Max(bLow, k - 0.5);
+                        double hi = Math.Min(bHigh, k + 0.5);
+                        weights.Add(hi > lo ? (hi - lo) : 0.0);
+                    }
+                }
+            }
+            bandFlatWeights = weights.ToArray();
         }
 
         private void ConfigureSampleRate(uint sampleRate)
@@ -201,6 +264,7 @@ namespace DjStudio.Core.Audio
                 Array.Clear(ringR, 0, RingCapacity);
                 ringWritePos = 0;
                 ringFilled = 0;
+                nonSilentFramesRemaining = 0;
 
                 hsZ1L = hsZ2L = hsZ1R = hsZ2R = 0.0;
                 hpZ1L = hpZ2L = hpZ1R = hpZ2R = 0.0;
@@ -213,6 +277,7 @@ namespace DjStudio.Core.Audio
 
                 Array.Clear(histSum, 0, HistBins);
                 Array.Clear(histCount, 0, HistBins);
+                histVersion++;
             }
 
             for (int b = 0; b < BandCount; b++)
@@ -223,6 +288,9 @@ namespace DjStudio.Core.Audio
             }
             smoothedCorrelation = 0f;
             hasCorrelationSample = false;
+            spectrumSettled = true;
+            lastIntegratedHistVersion = -1;
+            cachedIntegratedLufs = MinLufs;
             lastSnapshotTicks = 0;
         }
 
@@ -237,77 +305,34 @@ namespace DjStudio.Core.Audio
                 binsFilled = 0;
                 currentBinSumSq = 0.0;
                 currentBinFrames = 0;
+                histVersion++;
             }
         }
 
         public void PushBlock(byte[] raw, int numFrames, AudioStreamInfo info)
         {
-            if (raw == null || raw.Length == 0 || info == null || numFrames <= 0) return;
+            if (info == null) return;
+            int count = AudioSampleCodec.DecodeStereo(raw, numFrames, info, ref scratchL, ref scratchR);
+            if (count > 0)
+            {
+                PushFloatBlock(scratchL, scratchR, count, info.SampleRate);
+            }
+        }
 
-            int channels = info.Channels;
-            int bits = info.BitsPerSample;
-            bool isFloat32 = bits == 32 && (info.SubFormat == IeeeFloatSubFormat ||
-                (info.SubFormat == Guid.Empty && (info.RawWaveFormat == null || info.RawWaveFormat.Length < 2 || BitConverter.ToUInt16(info.RawWaveFormat, 0) != 1)));
+        internal void PushFloatBlock(float[] left, float[] right, int frameCount, uint sampleRate)
+        {
+            if (left == null || right == null || frameCount <= 0) return;
 
             lock (syncRoot)
             {
-                if (info.SampleRate > 0 && info.SampleRate != configuredSampleRate)
+                if (sampleRate > 0 && sampleRate != configuredSampleRate)
                 {
-                    ConfigureSampleRate(info.SampleRate);
+                    ConfigureSampleRate(sampleRate);
                 }
 
-                if (bits == 32 && isFloat32)
+                for (int i = 0; i < frameCount; i++)
                 {
-                    int step = channels * 4;
-                    int limit = Math.Min(raw.Length, numFrames * step) - step;
-                    for (int i = 0; i <= limit; i += step)
-                    {
-                        float sL = BitConverter.ToSingle(raw, i);
-                        float sR = channels > 1 ? BitConverter.ToSingle(raw, i + 4) : sL;
-                        PushSampleLocked(sL, sR);
-                    }
-                }
-                else if (bits == 16)
-                {
-                    int step = channels * 2;
-                    int limit = Math.Min(raw.Length, numFrames * step) - step;
-                    const float norm16 = 1f / 32768f;
-                    for (int i = 0; i <= limit; i += step)
-                    {
-                        float sL = BitConverter.ToInt16(raw, i) * norm16;
-                        float sR = channels > 1 ? BitConverter.ToInt16(raw, i + 2) * norm16 : sL;
-                        PushSampleLocked(sL, sR);
-                    }
-                }
-                else if (bits == 24)
-                {
-                    int step = channels * 3;
-                    int limit = Math.Min(raw.Length, numFrames * step) - step;
-                    const float norm24 = 1f / 8388608f;
-                    for (int i = 0; i <= limit; i += step)
-                    {
-                        int rawL = (raw[i + 2] << 24) | (raw[i + 1] << 16) | (raw[i] << 8);
-                        float sL = (rawL >> 8) * norm24;
-                        float sR = sL;
-                        if (channels > 1)
-                        {
-                            int rawR = (raw[i + 5] << 24) | (raw[i + 4] << 16) | (raw[i + 3] << 8);
-                            sR = (rawR >> 8) * norm24;
-                        }
-                        PushSampleLocked(sL, sR);
-                    }
-                }
-                else if (bits == 32)
-                {
-                    int step = channels * 4;
-                    int limit = Math.Min(raw.Length, numFrames * step) - step;
-                    const double norm32 = 1.0 / 2147483648.0;
-                    for (int i = 0; i <= limit; i += step)
-                    {
-                        float sL = (float)(BitConverter.ToInt32(raw, i) * norm32);
-                        float sR = channels > 1 ? (float)(BitConverter.ToInt32(raw, i + 4) * norm32) : sL;
-                        PushSampleLocked(sL, sR);
-                    }
+                    PushSampleLocked(left[i], right[i]);
                 }
             }
         }
@@ -315,8 +340,14 @@ namespace DjStudio.Core.Audio
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PushSampleLocked(float sL, float sR)
         {
-            if (!float.IsFinite(sL)) sL = 0f;
-            if (!float.IsFinite(sR)) sR = 0f;
+            if (Math.Abs(sL) > 1e-5f || Math.Abs(sR) > 1e-5f)
+            {
+                nonSilentFramesRemaining = RingCapacity;
+            }
+            else if (nonSilentFramesRemaining > 0)
+            {
+                nonSilentFramesRemaining--;
+            }
 
             ringL[ringWritePos] = sL;
             ringR[ringWritePos] = sR;
@@ -367,6 +398,7 @@ namespace DjStudio.Core.Audio
                             int hBin = Math.Clamp((int)Math.Floor((lufs400 - MinLufs) * 10.0), 0, HistBins - 1);
                             histSum[hBin] += z400;
                             histCount[hBin]++;
+                            histVersion++;
                         }
                     }
                 }
@@ -381,19 +413,26 @@ namespace DjStudio.Core.Audio
             if (target == null) return;
 
             int availableFrames;
+            bool ringHasSignal;
             uint sampleRate;
             int snapBinsFilled;
             int snapBinWriteIdx;
             double snapCurBinSumSq;
             int snapCurBinFrames;
+            long snapHistVersion;
+            bool needHistCopy;
 
             lock (syncRoot)
             {
                 availableFrames = ringFilled;
+                ringHasSignal = nonSilentFramesRemaining > 0;
                 sampleRate = configuredSampleRate;
-                int count = Math.Min(FftSize, availableFrames);
-                if (count > 0)
+                snapHistVersion = histVersion;
+                needHistCopy = snapHistVersion != lastIntegratedHistVersion;
+
+                if (ringHasSignal && availableFrames > 0)
                 {
+                    int count = Math.Min(FftSize, availableFrames);
                     int startPos = (ringWritePos - count) & RingMask;
                     int leadZeros = FftSize - count;
                     if (leadZeros > 0)
@@ -408,38 +447,49 @@ namespace DjStudio.Core.Audio
                         snapR[leadZeros + i] = ringR[idx];
                     }
                 }
-                else
-                {
-                    Array.Clear(snapL, 0, FftSize);
-                    Array.Clear(snapR, 0, FftSize);
-                }
 
                 snapBinsFilled = binsFilled;
                 snapBinWriteIdx = binWriteIdx;
                 snapCurBinSumSq = currentBinSumSq;
                 snapCurBinFrames = currentBinFrames;
                 Array.Copy(binEnergies, snapBinEnergies, LufsBinCount);
-                Array.Copy(histSum, snapHistSum, HistBins);
-                Array.Copy(histCount, snapHistCount, HistBins);
+                if (needHistCopy)
+                {
+                    Array.Copy(histSum, snapHistSum, HistBins);
+                    Array.Copy(histCount, snapHistCount, HistBins);
+                }
             }
 
             target.SampleRate = sampleRate;
+            target.VectorSignalActive = ringHasSignal && availableFrames > 0;
 
             long now = Environment.TickCount64;
             float dt = lastSnapshotTicks > 0 ? Math.Clamp((now - lastSnapshotTicks) / 1000f, 0.005f, 0.25f) : 0.016f;
             lastSnapshotTicks = now;
 
-            ComputeSpectrum(target, availableFrames, sampleRate, now, dt);
-            ComputeVectorscopeAndCorrelation(target, availableFrames, dt);
-            ComputeLufs(target, snapBinsFilled, snapBinWriteIdx, snapCurBinSumSq, snapCurBinFrames);
+            if (sampleRate != bandMapSampleRate)
+            {
+                BuildBandMap(sampleRate);
+            }
+
+            ComputeSpectrum(target, availableFrames, ringHasSignal, now, dt);
+            ComputeVectorscopeAndCorrelation(target, availableFrames, ringHasSignal, dt);
+            ComputeLufs(target, snapBinsFilled, snapBinWriteIdx, snapCurBinSumSq, snapCurBinFrames, snapHistVersion, needHistCopy);
         }
 
-        private void ComputeSpectrum(TelemetrySnapshot target, int availableFrames, uint sampleRate, long now, float dt)
+        private void ComputeSpectrum(TelemetrySnapshot target, int availableFrames, bool ringHasSignal, long now, float dt)
         {
-            if (availableFrames == 0)
+            if (availableFrames == 0 || !ringHasSignal)
             {
+                if (spectrumSettled)
+                {
+                    target.SpectrumActive = false;
+                    return;
+                }
+
                 float decayDb = 24f * dt;
                 float peakDecayDb = 18f * dt;
+                bool anyAboveFloor = false;
                 for (int b = 0; b < BandCount; b++)
                 {
                     smoothedBandsDb[b] = Math.Max(MinSpectrumDb, smoothedBandsDb[b] - decayDb);
@@ -447,9 +497,15 @@ namespace DjStudio.Core.Audio
                     {
                         peakHoldDb[b] = Math.Max(smoothedBandsDb[b], peakHoldDb[b] - peakDecayDb);
                     }
+                    if (smoothedBandsDb[b] > MinSpectrumDb + 0.05f || peakHoldDb[b] > MinSpectrumDb + 0.05f)
+                    {
+                        anyAboveFloor = true;
+                    }
                     target.SpectrumBandsDb[b] = smoothedBandsDb[b];
                     target.SpectrumPeakHoldDb[b] = peakHoldDb[b];
                 }
+                spectrumSettled = !anyAboveFloor;
+                target.SpectrumActive = anyAboveFloor;
                 return;
             }
 
@@ -504,35 +560,29 @@ namespace DjStudio.Core.Audio
                 fftPower[k] = re * re + im * im;
             }
 
-            double binHz = sampleRate / (double)FftSize;
             float releaseFactor = (float)Math.Exp(-dt / 0.085);
             float peakDecay = 18f * dt;
+            bool anyBandLit = false;
 
             for (int b = 0; b < BandCount; b++)
             {
-                double bLow = bandLowHz[b] / binHz;
-                double bHigh = bandHighHz[b] / binHz;
                 double bandPower;
-
-                if (bHigh - bLow < 1.0)
+                if (bandIsInterp[b])
                 {
-                    double bCenter = 0.5 * (bLow + bHigh);
-                    int idx0 = Math.Clamp((int)Math.Floor(bCenter), 1, halfBins - 1);
-                    double frac = Math.Clamp(bCenter - idx0, 0.0, 1.0);
+                    int idx0 = bandBinStart[b];
+                    double frac = bandInterpFrac[b];
                     double rawPow = fftPower[idx0] * (1.0 - frac) + fftPower[idx0 + 1] * frac;
                     bandPower = rawPow * powerScaleInterp;
                 }
                 else
                 {
-                    int startBin = Math.Clamp((int)Math.Floor(bLow), 1, halfBins);
-                    int endBin = Math.Clamp((int)Math.Ceiling(bHigh), startBin, halfBins);
+                    int startBin = bandBinStart[b];
+                    int endBin = bandBinEnd[b];
+                    int wOff = bandWeightOffsets[b];
                     double sumPow = 0.0;
-                    for (int k = startBin; k <= endBin; k++)
+                    for (int k = startBin; k <= endBin; k++, wOff++)
                     {
-                        double lo = Math.Max(bLow, k - 0.5);
-                        double hi = Math.Min(bHigh, k + 0.5);
-                        double weight = hi > lo ? (hi - lo) : 0.0;
-                        sumPow += fftPower[k] * weight;
+                        sumPow += fftPower[k] * bandFlatWeights[wOff];
                     }
                     bandPower = sumPow * powerScaleSum;
                 }
@@ -542,7 +592,6 @@ namespace DjStudio.Core.Audio
                     : MinSpectrumDb;
                 db = Math.Clamp(db, MinSpectrumDb, 0f);
 
-                // Smooth attack/release in linear-feel dB space
                 float prev = smoothedBandsDb[b];
                 if (db >= prev)
                 {
@@ -564,13 +613,32 @@ namespace DjStudio.Core.Audio
                     peakHoldDb[b] = Math.Max(smoothedBandsDb[b], peakHoldDb[b] - peakDecay);
                 }
 
+                if (smoothedBandsDb[b] > MinSpectrumDb + 0.05f || peakHoldDb[b] > MinSpectrumDb + 0.05f)
+                {
+                    anyBandLit = true;
+                }
+
                 target.SpectrumBandsDb[b] = smoothedBandsDb[b];
                 target.SpectrumPeakHoldDb[b] = peakHoldDb[b];
             }
+
+            spectrumSettled = !anyBandLit;
+            target.SpectrumActive = anyBandLit;
         }
 
-        private void ComputeVectorscopeAndCorrelation(TelemetrySnapshot target, int availableFrames, float dt)
+        private void ComputeVectorscopeAndCorrelation(TelemetrySnapshot target, int availableFrames, bool ringHasSignal, float dt)
         {
+            if (availableFrames == 0 || !ringHasSignal)
+            {
+                target.VectorCount = 0;
+                float idleAlpha = 1f - (float)Math.Exp(-dt / 0.10);
+                smoothedCorrelation = Math.Abs(smoothedCorrelation) < 0.002f
+                    ? 0f
+                    : Math.Clamp(smoothedCorrelation * (1f - idleAlpha), -1f, 1f);
+                target.PhaseCorrelation = smoothedCorrelation;
+                return;
+            }
+
             int vecCount = Math.Min(VectorSize, availableFrames);
             target.VectorCount = vecCount;
 
@@ -632,7 +700,7 @@ namespace DjStudio.Core.Audio
         }
 
         private void ComputeLufs(TelemetrySnapshot target, int snapBinsFilled, int snapBinWriteIdx,
-            double snapCurBinSumSq, int snapCurBinFrames)
+            double snapCurBinSumSq, int snapCurBinFrames, long snapHistVersion, bool histUpdated)
         {
             // 1. Momentary (400ms = 4 bins)
             double momentaryMean = 0.0;
@@ -672,7 +740,14 @@ namespace DjStudio.Core.Audio
             }
             target.ShortTermLufs = EnergyToLufs(shortTermMean);
 
+            if (!histUpdated && lastIntegratedHistVersion >= 0)
+            {
+                target.IntegratedLufs = cachedIntegratedLufs;
+                return;
+            }
+
             // 3. Integrated (ITU-R BS.1770-4 two-stage gated loudness)
+            lastIntegratedHistVersion = snapHistVersion;
             double absSum = 0.0;
             int absCount = 0;
             for (int i = 0; i < HistBins; i++)
@@ -687,6 +762,7 @@ namespace DjStudio.Core.Audio
 
             if (absCount == 0 || absSum <= 1e-12)
             {
+                cachedIntegratedLufs = MinLufs;
                 target.IntegratedLufs = MinLufs;
                 return;
             }
@@ -710,13 +786,10 @@ namespace DjStudio.Core.Audio
                 }
             }
 
-            if (gatedCount == 0 || gatedSum <= 1e-12)
-            {
-                target.IntegratedLufs = MinLufs;
-                return;
-            }
-
-            target.IntegratedLufs = EnergyToLufs(gatedSum / gatedCount);
+            cachedIntegratedLufs = (gatedCount == 0 || gatedSum <= 1e-12)
+                ? MinLufs
+                : EnergyToLufs(gatedSum / gatedCount);
+            target.IntegratedLufs = cachedIntegratedLufs;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -33,6 +33,7 @@ namespace DjStudio.Core.Tracklist
 
         public RekordboxMetadataPoller()
         {
+            enumWindowsCallback = EnumWindowCallback;
             worker = new Thread(Poll) { IsBackground = true, Name = "Rekordbox_UIA" };
             worker.SetApartmentState(ApartmentState.MTA);
             worker.Start();
@@ -143,41 +144,46 @@ namespace DjStudio.Core.Tracklist
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
 
-        private static IntPtr FindRekordboxWindow()
+        private IntPtr FindRekordboxWindow()
         {
             var processes = Process.GetProcessesByName("rekordbox");
             if (processes.Length == 0) return IntPtr.Zero;
 
-            var pids = new HashSet<uint>(processes.Length);
+            rekordboxPids.Clear();
             foreach (var process in processes)
             {
-                pids.Add((uint)process.Id);
+                rekordboxPids.Add((uint)process.Id);
                 process.Dispose();
             }
 
-            IntPtr found = IntPtr.Zero;
-            var sb = new System.Text.StringBuilder(256);
-            EnumWindows((hWnd, lParam) =>
+            foundWindow = IntPtr.Zero;
+            EnumWindows(enumWindowsCallback, IntPtr.Zero);
+            return foundWindow;
+        }
+
+        private readonly HashSet<uint> rekordboxPids = new HashSet<uint>();
+        private readonly System.Text.StringBuilder windowTitleSb = new System.Text.StringBuilder(256);
+        private EnumWindowsProc enumWindowsCallback;
+        private IntPtr foundWindow;
+
+        private bool EnumWindowCallback(IntPtr hWnd, IntPtr lParam)
+        {
+            if (IsWindowVisible(hWnd))
             {
-                if (IsWindowVisible(hWnd))
+                GetWindowThreadProcessId(hWnd, out uint pid);
+                if (rekordboxPids.Contains(pid))
                 {
-                    uint pid;
-                    GetWindowThreadProcessId(hWnd, out pid);
-                    if (pids.Contains(pid))
+                    windowTitleSb.Clear();
+                    GetWindowText(hWnd, windowTitleSb, 256);
+                    if (windowTitleSb.Length >= 9 &&
+                        windowTitleSb.ToString().StartsWith("rekordbox", StringComparison.OrdinalIgnoreCase))
                     {
-                        sb.Clear();
-                        GetWindowText(hWnd, sb, 256);
-                        if (sb.ToString().StartsWith("rekordbox", StringComparison.OrdinalIgnoreCase))
-                        {
-                            found = hWnd;
-                            return false;
-                        }
+                        foundWindow = hWnd;
+                        return false;
                     }
                 }
-                return true;
-            }, IntPtr.Zero);
-
-            return found;
+            }
+            return true;
         }
 
         private static void Discover(IntPtr handle, List<DeckControls> decks, out AutomationElement crossfader)
