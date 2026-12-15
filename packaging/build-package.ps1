@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $Version = "1.0.0",
@@ -23,7 +23,18 @@ $ChecksumPath = Join-Path $DistDir "$PkgName-v$Version-portable.zip.sha256"
 # 1. Clean previous build
 Write-Host "[1/6] Bereinige Zielverzeichnisse..." -ForegroundColor Yellow
 if (Test-Path $TargetDir) {
-    Remove-Item -Path $TargetDir -Recurse -Force
+    try {
+        Remove-Item -Path $TargetDir -Recurse -Force -ErrorAction Stop
+    }
+    catch {
+        # Fallback if a running launcher/Explorer holds a directory handle on $TargetDir
+        foreach ($sub in @("app", "docs")) {
+            $subPath = Join-Path $TargetDir $sub
+            if (Test-Path $subPath) {
+                Remove-Item -Path $subPath -Recurse -Force
+            }
+        }
+    }
 }
 if (Test-Path $ZipPath) {
     Remove-Item -Path $ZipPath -Force
