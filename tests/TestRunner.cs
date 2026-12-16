@@ -1360,6 +1360,19 @@ namespace DjStudio.Tests
             int lhLit = 0;
             for (int i = 0; i < mtrPixels.Length; i++) if (mtrPixels[i] != bgColor) lhLit++;
             Assert(lhLit > 200, $"Expected > 200 lit pixels in Loudness History, got {lhLit}");
+
+            TelemetryPixelRenderer.RenderSetOverviewRibbon(buckets, 500, 120.0, 30.0, new[] { 20.0, 75.0 }, wfPixels, wfW, 36);
+            int ovLit = 0;
+            for (int i = 0; i < wfPixels.Length; i++) if (wfPixels[i] != bgColor) ovLit++;
+            Assert(ovLit > 500, $"Expected > 500 lit pixels in Set Overview Ribbon, got {ovLit}");
+
+            TelemetryPixelRenderer.SetThemePalette(5, 7, 10, 18, 26, 40);
+            int oledBg = TelemetryPixelRenderer.PackBgra(5, 7, 10);
+            TelemetryPixelRenderer.RenderFftSpectrum(bands, peaks, fftPixels, fftW, fftH);
+            bool hasOledBg = false;
+            for (int i = 0; i < fftPixels.Length; i++) if (fftPixels[i] == oledBg) { hasOledBg = true; break; }
+            Assert(hasOledBg, "SetThemePalette should update background pixels cleanly");
+            TelemetryPixelRenderer.SetThemePalette(11, 15, 23, 23, 32, 48); // restore default
         }
 
         private static void TestOptimizationInvariants()

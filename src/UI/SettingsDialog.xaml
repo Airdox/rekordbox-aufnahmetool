@@ -1,0 +1,368 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Einstellungen · Oberfläche, Audio &amp; Limiter"
+        Height="565" Width="760" MinHeight="500" MinWidth="640"
+        Background="#090B10" Foreground="#F1F5F9"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#27272A"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#334155"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#22D3EE"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryCyanButton" TargetType="Button">
+            <Setter Property="Background" Value="#0891B2"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#22D3EE"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16,7"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#06B6D4"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0E7490"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#27272A"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Background="{TemplateBinding Background}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}"
+                                          Focusable="False"
+                                          IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          ClickMode="Press">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Name="Border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="22"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="1" Fill="#CBD5E1" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 0 L 4 4 L 8 0 Z"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Border" Property="BorderBrush" Value="#22D3EE"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"
+                                              Margin="9,0,24,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            <Popup Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False">
+                                <Grid MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="5">
+                                        <ScrollViewer Margin="4">
+                                            <StackPanel IsItemsHost="True"/>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border Name="ItemBd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="3">
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="#334155"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="#0E7490"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Name="Box" Width="15" Height="15" CornerRadius="3" Background="#1E293B" BorderBrush="#475569" BorderThickness="1" Margin="0,0,7,0">
+                                <Path Name="CheckMark" Data="M 2 6.5 L 5.5 10 L 11 2.5" Stroke="#FFFFFF" StrokeThickness="1.8" Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="#0891B2"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="#22D3EE"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PresetCardRadioStyle" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="#111622"/>
+            <Setter Property="BorderBrush" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border Name="CardBd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1.5" CornerRadius="8" Padding="11,9">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Ellipse Name="DotOuter" Width="16" Height="16" Stroke="#475569" StrokeThickness="1.5" VerticalAlignment="Top" Margin="0,2,9,0"/>
+                                <Ellipse Name="DotInner" Width="8" Height="8" Fill="#22D3EE" VerticalAlignment="Top" Margin="4,6,9,0" Visibility="Collapsed"/>
+                                <ContentPresenter Grid.Column="1" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBd" Property="BorderBrush" Value="#38BDF8"/>
+                                <Setter TargetName="CardBd" Property="Background" Value="#151C2C"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="CardBd" Property="BorderBrush" Value="#22D3EE"/>
+                                <Setter TargetName="CardBd" Property="Background" Value="#132336"/>
+                                <Setter TargetName="DotOuter" Property="Stroke" Value="#22D3EE"/>
+                                <Setter TargetName="DotInner" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16,14,16,14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="STUDIO EINSTELLUNGEN" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
+            <TextBlock Text="Wähle eine der vier Benutzeroberflächen und passe Limiter sowie Aufnahme-Standards an." FontSize="11" Foreground="#94A3B8" Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- Section 1: 4 Selectable UI Design Presets -->
+        <Border Grid.Row="1" Background="#0D121C" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="BENUTZEROBERFLÄCHE &amp; LAYOUT-PRESET" FontSize="10" FontWeight="Bold" Foreground="#22D3EE" Margin="0,0,0,8"/>
+
+                <Grid Grid.Row="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Preset 1 -->
+                    <RadioButton Grid.Row="0" Grid.Column="0" Name="PresetClubConsoleRadio" GroupName="UiPreset" Style="{StaticResource PresetCardRadioStyle}" IsChecked="True">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Border Background="#090B10" BorderBrush="#22D3EE" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,6,0"/>
+                                <Border Background="#111622" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,8,0"/>
+                                <TextBlock Text="1 · HARDWARE CLUB CONSOLE" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC"/>
+                            </StackPanel>
+                            <TextBlock Text="Obsidian Dark Glass mit Jog-Ring-Anzeigen an Deck 1/2, 3-Band RGB Hero-Wellenform, 4er-Telemetrie &amp; DDJ-FLX4 Mixer unten." FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- Preset 2 -->
+                    <RadioButton Grid.Row="0" Grid.Column="2" Name="PresetMasteringOledRadio" GroupName="UiPreset" Style="{StaticResource PresetCardRadioStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Border Background="#05070A" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,6,0"/>
+                                <Border Background="#0A0F18" BorderBrush="#10B981" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,8,0"/>
+                                <TextBlock Text="2 · BROADCAST MASTERING OLED" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC"/>
+                            </StackPanel>
+                            <TextBlock Text="Tiefschwarzes #05070A Mastering-Cockpit: Dynamik-/Crest-Hüllkurve, Fokus auf Spektrogramm, 60s LUFS-Kurve &amp; schlankes Deck-Dock." FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- Preset 3 -->
+                    <RadioButton Grid.Row="2" Grid.Column="0" Name="PresetTactileHardwareRadio" GroupName="UiPreset" Style="{StaticResource PresetCardRadioStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Border Background="#121418" BorderBrush="#F97316" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,6,0"/>
+                                <Border Background="#1C2028" BorderBrush="#10D9A8" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,8,0"/>
+                                <TextBlock Text="3 · TACTILE HARDWARE MODULAR" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC"/>
+                            </StackPanel>
+                            <TextBlock Text="Matte Hardware-Optik mit linker Bedienleiste (Transport &amp; Fader-Rack links), Split L/R Stereo-Wellenform &amp; Panorama-Radar." FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- Preset 4 -->
+                    <RadioButton Grid.Row="2" Grid.Column="2" Name="PresetDualTimelineRadio" GroupName="UiPreset" Style="{StaticResource PresetCardRadioStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Border Background="#0A0D14" BorderBrush="#8B5CF6" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,6,0"/>
+                                <Border Background="#101624" BorderBrush="#22D3EE" BorderThickness="1" CornerRadius="3" Width="16" Height="12" Margin="0,0,8,0"/>
+                                <TextBlock Text="4 · DUAL-TIMELINE LIVE SET" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC"/>
+                            </StackPanel>
+                            <TextBlock Text="Zusätzliches Gesamt-Set-Übersichtsband (alle Tracks + aktives Zoom-Fenster) über dem Live-Mikroskop sowie Wasserfall-Telemetrie." FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </RadioButton>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Section 2: Audio, Limiter & Defaults -->
+        <Border Grid.Row="2" Background="#0D121C" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="AUDIO, LIMITER &amp; STANDARDWERTE" FontSize="10" FontWeight="Bold" Foreground="#22D3EE" Margin="0,0,0,8"/>
+
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.Column="0">
+                        <TextBlock Text="Limiter True-Peak Ceiling" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                        <ComboBox Name="SettingsCeilingComboBox" Height="28">
+                            <ComboBoxItem Content="-0.3 dBTP (Max Loudness)" Tag="-0.3"/>
+                            <ComboBoxItem Content="-0.5 dBTP (Club Hot)" Tag="-0.5"/>
+                            <ComboBoxItem Content="-1.0 dBTP (Broadcast / Empfohlen)" Tag="-1.0" IsSelected="True"/>
+                            <ComboBoxItem Content="-1.5 dBTP (Safe Headroom)" Tag="-1.5"/>
+                            <ComboBoxItem Content="-2.0 dBTP (Mastering Reserve)" Tag="-2.0"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="2">
+                        <TextBlock Text="Standard Wellenform-Zoom" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                        <ComboBox Name="SettingsDefaultZoomComboBox" Height="28">
+                            <ComboBoxItem Content="15 Sekunden" Tag="15"/>
+                            <ComboBoxItem Content="30 Sekunden" Tag="30"/>
+                            <ComboBoxItem Content="60 Sekunden (Standard)" Tag="60" IsSelected="True"/>
+                            <ComboBoxItem Content="3 Minuten" Tag="180"/>
+                            <ComboBoxItem Content="Alles (Gesamte Session)" Tag="0"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="4">
+                        <TextBlock Text="Standard Export-Format" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                        <ComboBox Name="SettingsDefaultFormatComboBox" Height="28">
+                            <ComboBoxItem Content="MP3 (192 kbps)" Tag="mp3_192"/>
+                            <ComboBoxItem Content="MP3 (320 kbps)" Tag="mp3_320" IsSelected="True"/>
+                            <ComboBoxItem Content="FLAC (24-bit Lossless)" Tag="flac"/>
+                            <ComboBoxItem Content="WAV (24-bit Studio)" Tag="wav"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="5" Name="SettingsAutoMuteCheckBox" Content="Loopback-Ausgang automatisch stummschalten, wenn das Studio startet"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Footer Buttons -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Name="CancelSettingsButton" Content="Abbrechen" Width="110" Margin="0,0,8,0"/>
+            <Button Name="ApplySettingsButton" Content="Übernehmen &amp; Anwenden" Style="{StaticResource PrimaryCyanButton}" Width="200"/>
+        </StackPanel>
+    </Grid>
+</Window>

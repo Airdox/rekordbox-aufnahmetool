@@ -98,6 +98,32 @@ $scopeLegendText  = $window.FindName("ScopeLegendText")
 $crestFactorText  = $window.FindName("CrestFactorText")
 $scopeImage       = $window.FindName("ScopeImage")
 $loudHistImage    = $window.FindName("LoudnessHistoryImage")
+$settingsBtn      = $window.FindName("SettingsButton")
+$rootShellGrid    = $window.FindName("RootShellGrid")
+$leftRailColumn   = $window.FindName("LeftRailColumn")
+$leftRailGapCol   = $window.FindName("LeftRailGapColumn")
+$leftRailBorder   = $window.FindName("LeftHardwareRailBorder")
+$leftRailTransHost = $window.FindName("LeftRailTransportHost")
+$leftRailMixerHost = $window.FindName("LeftRailMixerHost")
+$topTransHost     = $window.FindName("TopTransportHost")
+$transPanel       = $window.FindName("TransportButtonsPanel")
+$bottomDeckCol    = $window.FindName("BottomDeckColumn")
+$bottomGapCol     = $window.FindName("BottomGapColumn")
+$bottomDeckHost   = $window.FindName("BottomDeckHost")
+$bottomDeckBorder = $window.FindName("BottomDeckBorder")
+$topCmdBorder     = $window.FindName("TopCommandBorder")
+$heroWaveBorder   = $window.FindName("HeroWaveformBorder")
+$overviewBorder   = $window.FindName("OverviewRibbonBorder")
+$overviewImage    = $window.FindName("OverviewImage")
+$overviewRangeTxt = $window.FindName("OverviewRangeText")
+$timeRulerBorder  = $window.FindName("TimeRulerBorder")
+$waveViewBorder   = $window.FindName("WaveformViewportBorder")
+$telSpecBorder    = $window.FindName("TelemetrySpecBorder")
+$telVecBorder     = $window.FindName("TelemetryVecBorder")
+$telScopeBorder   = $window.FindName("TelemetryScopeBorder")
+$telLoudBorder    = $window.FindName("TelemetryLoudnessBorder")
+$bottomTrkBorder  = $window.FindName("BottomTracklistBorder")
+$railCeilingTxt   = $window.FindName("RailCeilingReadout")
 
 function Fit-WindowToWorkArea {
     param([System.Windows.Window] $win)
@@ -190,13 +216,16 @@ $settingsPath = Join-Path $settingsDir "settings.json"
 function Load-AppSettings {
     $fallbackDir = [System.IO.Path]::GetFullPath($OutputDirectory, $PWD.ProviderPath)
     $settings = [PSCustomObject]@{
-        OutputDirectory = $fallbackDir
-        DefaultFormat   = "mp3_320"
-        DefaultArtist   = "DJ"
-        DefaultGenre    = "Electronic"
-        DefaultAlbum    = "Live Mixes"
-        MuteOutput      = $false
-        LimiterEnabled  = $true
+        OutputDirectory    = $fallbackDir
+        DefaultFormat      = "mp3_320"
+        DefaultArtist      = "DJ"
+        DefaultGenre       = "Electronic"
+        DefaultAlbum       = "Live Mixes"
+        MuteOutput         = $false
+        LimiterEnabled     = $true
+        LimiterCeilingDbfs = -1.0
+        DefaultZoomSeconds = 60.0
+        UiPreset           = "ClubConsole"
     }
 
     if (Test-Path $settingsPath) {
@@ -234,6 +263,9 @@ function Load-AppSettings {
             if ($json.DefaultAlbum) { $settings.DefaultAlbum = $json.DefaultAlbum }
             if ($null -ne $json.MuteOutput) { $settings.MuteOutput = [bool]$json.MuteOutput }
             if ($null -ne $json.LimiterEnabled) { $settings.LimiterEnabled = [bool]$json.LimiterEnabled }
+            if ($null -ne $json.LimiterCeilingDbfs) { $settings.LimiterCeilingDbfs = [double]$json.LimiterCeilingDbfs }
+            if ($null -ne $json.DefaultZoomSeconds) { $settings.DefaultZoomSeconds = [double]$json.DefaultZoomSeconds }
+            if ($json.UiPreset) { $settings.UiPreset = [string]$json.UiPreset }
         }
         catch {
             # Ignore load exceptions and proceed with defaults
@@ -360,9 +392,11 @@ function Update-LimiterStatusBadge {
         }
     }
     else {
-        if ($script:lastLimiterStateKey -ne 'active') {
-            $script:lastLimiterStateKey = 'active'
-            $limiterStatusText.Text = "LIMITER: AKTIV (-1.0 dBTP)"
+        $ceilStr = $session.LimiterCeilingDbfs.ToString('F1')
+        $key = "active:$ceilStr"
+        if ($script:lastLimiterStateKey -ne $key) {
+            $script:lastLimiterStateKey = $key
+            $limiterStatusText.Text = "LIMITER: AKTIV ($ceilStr dBTP)"
             $limiterStatusBadge.Background = $script:brushLimActBg
             $limiterStatusBadge.BorderBrush = $script:brushLimActBorder
             $limiterStatusText.Foreground = $script:brushLimActText
@@ -371,6 +405,9 @@ function Update-LimiterStatusBadge {
 }
 
 if ($limiterCheckBox) {
+    $session.LimiterCeilingDbfs = [double]$script:appSettings.LimiterCeilingDbfs
+    $limiterCheckBox.Content = "Limiter $($session.LimiterCeilingDbfs.ToString('F1')) dBTP"
+    if ($railCeilingTxt) { $railCeilingTxt.Text = "$($session.LimiterCeilingDbfs.ToString('F1')) dBTP" }
     $limiterCheckBox.IsChecked = [bool]$script:appSettings.LimiterEnabled
     $session.LimiterEnabled = [bool]$limiterCheckBox.IsChecked
     $onLimiterToggled = {
@@ -384,6 +421,10 @@ if ($limiterCheckBox) {
     $limiterCheckBox.Add_Unchecked($onLimiterToggled)
 }
 Update-LimiterStatusBadge
+
+if ($muteOutputBox -and $muteOutputBox.IsEnabled -and $script:appSettings.MuteOutput) {
+    $muteOutputBox.IsChecked = $true
+}
 
 # ----------------------------------------------------
 # Zoom Controls & Waveform State (Phase 7)
@@ -935,7 +976,12 @@ $script:specSurface     = @{ Bitmap = $null; Pixels = $null; Width = 0; Height =
 $script:vecSurface      = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
 $script:scopeSurface    = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
 $script:loudHistSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:overviewSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
 $script:mtrSurface      = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:overviewBuckets = [DjStudio.Core.Audio.WaveformBucket[]]::new(320)
+$script:lastOverviewTicks = 0L
+$script:lastOverviewVer = -1L
+$script:lastOverviewZoom = -1.0
 
 $script:lastSecInt = -1
 $script:lastCh1Q = -1
@@ -1498,6 +1544,37 @@ $timer.Add_Tick({
             }
         }
 
+        # 2b. Preset 4 Dual-Timeline Full-Set Overview Ribbon (throttled ~200ms)
+        if ($overviewBorder -and $overviewBorder.Visibility -eq [System.Windows.Visibility]::Visible) {
+            if (Ensure-PixelSurface $script:overviewSurface $overviewImage) {
+                $ovVerNow = $session.WaveformHistory.Version
+                $ovElapsed = $nowTicks - $script:lastOverviewTicks
+                if ($script:overviewSurface.JustResized -or $script:currentZoomSeconds -ne $script:lastOverviewZoom -or ($ovVerNow -ne $script:lastOverviewVer -and $ovElapsed -ge 200)) {
+                    $script:lastOverviewTicks = $nowTicks
+                    $script:lastOverviewVer = $ovVerNow
+                    $script:lastOverviewZoom = $script:currentZoomSeconds
+
+                    $ovTotalSlices = $session.WaveformHistory.GetBuckets($script:overviewBuckets, 0.0)
+                    $ovDur = $ovTotalSlices * 0.020
+                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderSetOverviewRibbon(
+                        $script:overviewBuckets,
+                        $ovTotalSlices,
+                        $ovDur,
+                        $script:currentZoomSeconds,
+                        $script:trackMarkerSeconds,
+                        $script:overviewSurface.Pixels,
+                        $script:overviewSurface.Width,
+                        $script:overviewSurface.Height)
+                    $script:overviewSurface.Bitmap.WritePixels($script:overviewSurface.DirtyRect, $script:overviewSurface.Pixels, $script:overviewSurface.Stride, 0)
+
+                    if ($overviewRangeTxt) {
+                        $ovSpanStr = [TimeSpan]::FromSeconds($ovDur).ToString('hh\:mm\:ss')
+                        $overviewRangeTxt.Text = "GESAMT-SET (00:00:00 – $ovSpanStr)"
+                    }
+                }
+            }
+        }
+
         $dropped = $session.DroppedAudioPackets
         $bufPct = if ($session.Audio.RingBuffer.Capacity -gt 0) { [int]($session.Audio.RingBuffer.Count * 100 / $session.Audio.RingBuffer.Capacity) } else { 0 }
         $dropKey = "$dropped|$bufPct"
@@ -1587,6 +1664,223 @@ function Show-MiniEditor {
 }
 $openEditorBtn.Add_Click({ Show-MiniEditor })
 $exportTracklistBtn.Add_Click({ Show-MiniEditor })
+
+# ----------------------------------------------------
+# UI Theme & Structural Layout Presets (4 Nano Banana Concepts)
+# ----------------------------------------------------
+function Move-ElementToHost {
+    param(
+        [System.Windows.FrameworkElement] $Element,
+        [System.Windows.Controls.Panel] $TargetHost
+    )
+    if ($null -eq $Element -or $null -eq $TargetHost) { return }
+    $currentParent = $Element.Parent
+    if ($currentParent -eq $TargetHost) { return }
+    if ($currentParent -is [System.Windows.Controls.Panel]) {
+        [void]$currentParent.Children.Remove($Element)
+    }
+    [void]$TargetHost.Children.Add($Element)
+}
+
+function Apply-UiPreset {
+    param(
+        [string] $PresetName,
+        [switch] $PreserveSubViews
+    )
+
+    if (-not $PresetName) { $PresetName = 'ClubConsole' }
+    $validPresets = @('ClubConsole', 'MasteringOled', 'TactileHardware', 'DualTimeline')
+    if ($validPresets -notcontains $PresetName) { $PresetName = 'ClubConsole' }
+    $script:activeUiPreset = $PresetName
+
+    # Palettes per preset
+    switch ($PresetName) {
+        'MasteringOled' {
+            $winBg  = New-FrozenBrush 255 5   7   10   # #05070A Pitch OLED
+            $cardBg = New-FrozenBrush 255 10  14  22   # #0A0E16
+            $subBg  = New-FrozenBrush 255 5   7   10   # #05070A
+            $brd    = New-FrozenBrush 255 24  34  50   # #182232
+            [DjStudio.Core.Audio.TelemetryPixelRenderer]::SetThemePalette(5, 7, 10, 18, 26, 40)
+        }
+        'TactileHardware' {
+            $winBg  = New-FrozenBrush 255 18  20  24   # #121418 Anodized Charcoal
+            $cardBg = New-FrozenBrush 255 26  29  36   # #1A1D24
+            $subBg  = New-FrozenBrush 255 20  23  29   # #14171D
+            $brd    = New-FrozenBrush 255 45  51  64   # #2D3340
+            [DjStudio.Core.Audio.TelemetryPixelRenderer]::SetThemePalette(20, 23, 29, 34, 41, 52)
+        }
+        'DualTimeline' {
+            $winBg  = New-FrozenBrush 255 10  13  20   # #0A0D14 Midnight Navy
+            $cardBg = New-FrozenBrush 255 16  22  36   # #101624
+            $subBg  = New-FrozenBrush 255 10  14  24   # #0A0E18
+            $brd    = New-FrozenBrush 255 30  42  68   # #1E2A44
+            [DjStudio.Core.Audio.TelemetryPixelRenderer]::SetThemePalette(10, 14, 24, 22, 34, 56)
+        }
+        default {
+            $winBg  = New-FrozenBrush 255 9   11  16   # #090B10 Obsidian Dark Glass
+            $cardBg = New-FrozenBrush 255 17  22  34   # #111622
+            $subBg  = New-FrozenBrush 255 11  15  23   # #0B0F17
+            $brd    = New-FrozenBrush 255 30  41  59   # #1E293B
+            [DjStudio.Core.Audio.TelemetryPixelRenderer]::SetThemePalette(11, 15, 23, 23, 32, 48)
+        }
+    }
+
+    $window.Background = $winBg
+    if ($rootShellGrid) { $rootShellGrid.Background = $winBg }
+    foreach ($card in @($topCmdBorder, $heroWaveBorder, $telSpecBorder, $telVecBorder, $telScopeBorder, $telLoudBorder, $bottomDeckBorder, $bottomTrkBorder, $leftRailBorder)) {
+        if ($card) { $card.Background = $cardBg; $card.BorderBrush = $brd }
+    }
+    foreach ($sub in @($overviewBorder, $timeRulerBorder, $waveViewBorder)) {
+        if ($sub) { $sub.Background = $subBg; $sub.BorderBrush = $brd }
+    }
+
+    # Structural Layout Switch
+    if ($PresetName -eq 'TactileHardware') {
+        if ($leftRailColumn) { $leftRailColumn.Width = [System.Windows.GridLength]::new(266) }
+        if ($leftRailGapCol) { $leftRailGapCol.Width = [System.Windows.GridLength]::new(8) }
+        if ($leftRailBorder) { $leftRailBorder.Visibility = [System.Windows.Visibility]::Visible }
+        if ($bottomDeckCol)  { $bottomDeckCol.Width = [System.Windows.GridLength]::new(0) }
+        if ($bottomGapCol)   { $bottomGapCol.Width = [System.Windows.GridLength]::new(0) }
+        Move-ElementToHost $transPanel $leftRailTransHost
+        Move-ElementToHost $bottomDeckBorder $leftRailMixerHost
+        $recordButton.Width = 96; $pauseButton.Width = 68; $stopButton.Width = 66
+    }
+    else {
+        Move-ElementToHost $transPanel $topTransHost
+        Move-ElementToHost $bottomDeckBorder $bottomDeckHost
+        if ($leftRailColumn) { $leftRailColumn.Width = [System.Windows.GridLength]::new(0) }
+        if ($leftRailGapCol) { $leftRailGapCol.Width = [System.Windows.GridLength]::new(0) }
+        if ($leftRailBorder) { $leftRailBorder.Visibility = [System.Windows.Visibility]::Collapsed }
+        $deckWidth = if ($PresetName -eq 'MasteringOled') { 295 } else { 344 }
+        if ($bottomDeckCol)  { $bottomDeckCol.Width = [System.Windows.GridLength]::new($deckWidth) }
+        if ($bottomGapCol)   { $bottomGapCol.Width = [System.Windows.GridLength]::new(8) }
+        $recordButton.Width = 122; $pauseButton.Width = 88; $stopButton.Width = 84
+    }
+
+    if ($overviewBorder) {
+        $overviewBorder.Visibility = if ($PresetName -eq 'DualTimeline') {
+            [System.Windows.Visibility]::Visible
+        }
+        else {
+            [System.Windows.Visibility]::Collapsed
+        }
+    }
+
+    # Set default recommended sub-visualizations for each UI preset (unless preserving user toggles)
+    if (-not $PreserveSubViews) {
+        switch ($PresetName) {
+            'MasteringOled' {
+                Set-WaveVizMode 'dyn'; Set-SpecVizMode 'fft'; Set-VecVizMode 'radar'; Set-ScopeVizMode 'spec'
+            }
+            'TactileHardware' {
+                Set-WaveVizMode 'split'; Set-SpecVizMode 'fft'; Set-VecVizMode 'radar'; Set-ScopeVizMode 'osc'
+            }
+            'DualTimeline' {
+                Set-WaveVizMode 'rgb'; Set-SpecVizMode 'waterfall'; Set-VecVizMode 'liss'; Set-ScopeVizMode 'osc'
+            }
+            default {
+                Set-WaveVizMode 'rgb'; Set-SpecVizMode 'fft'; Set-VecVizMode 'liss'; Set-ScopeVizMode 'osc'
+            }
+        }
+    }
+
+    # Force immediate redraw of all visual surfaces
+    $script:lastWaveVer = -1L
+    $script:lastOverviewVer = -1L
+    $script:specSettled = $false
+    $script:scopeSettled = $false
+    $script:vecFadeFrames = 2
+    $script:lastLvl1Q = -9999
+    $script:lastLoudHistVer = -1L
+}
+
+function Show-SettingsDialog {
+    $dlgPath = Join-Path $srcDir 'UI\SettingsDialog.xaml'
+    $dlgStream = [System.IO.File]::OpenRead($dlgPath)
+    $dlg = [System.Windows.Markup.XamlReader]::Load($dlgStream)
+    $dlgStream.Dispose()
+    $dlg.Owner = $window
+
+    $rClub   = $dlg.FindName('PresetClubConsoleRadio')
+    $rOled   = $dlg.FindName('PresetMasteringOledRadio')
+    $rTact   = $dlg.FindName('PresetTactileHardwareRadio')
+    $rDual   = $dlg.FindName('PresetDualTimelineRadio')
+    $cCeil   = $dlg.FindName('SettingsCeilingComboBox')
+    $cZoom   = $dlg.FindName('SettingsDefaultZoomComboBox')
+    $cFmt    = $dlg.FindName('SettingsDefaultFormatComboBox')
+    $cMute   = $dlg.FindName('SettingsAutoMuteCheckBox')
+    $bCancel = $dlg.FindName('CancelSettingsButton')
+    $bApply  = $dlg.FindName('ApplySettingsButton')
+
+    $curPreset = if ($script:appSettings.UiPreset) { $script:appSettings.UiPreset } else { 'ClubConsole' }
+    if ($rClub) { $rClub.IsChecked = ($curPreset -eq 'ClubConsole') }
+    if ($rOled) { $rOled.IsChecked = ($curPreset -eq 'MasteringOled') }
+    if ($rTact) { $rTact.IsChecked = ($curPreset -eq 'TactileHardware') }
+    if ($rDual) { $rDual.IsChecked = ($curPreset -eq 'DualTimeline') }
+
+    $ceilStr = $session.LimiterCeilingDbfs.ToString('F1', [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($cCeil) {
+        foreach ($it in $cCeil.Items) { if ($it.Tag -eq $ceilStr) { $cCeil.SelectedItem = $it; break } }
+    }
+    $zoomStr = [string][int]$script:currentZoomSeconds
+    if ($cZoom) {
+        foreach ($it in $cZoom.Items) { if ($it.Tag -eq $zoomStr) { $cZoom.SelectedItem = $it; break } }
+    }
+    $fmtStr = if ($formatCombo.SelectedItem) { [string]$formatCombo.SelectedItem.Tag } else { [string]$script:appSettings.DefaultFormat }
+    if ($cFmt) {
+        foreach ($it in $cFmt.Items) { if ($it.Tag -eq $fmtStr) { $cFmt.SelectedItem = $it; break } }
+    }
+    if ($cMute) { $cMute.IsChecked = [bool]$script:appSettings.MuteOutput }
+
+    if ($bCancel) { $bCancel.Add_Click({ $dlg.Close() }) }
+    if ($bApply) {
+        $bApply.Add_Click({
+            $chosenPreset = 'ClubConsole'
+            if ($rOled -and $rOled.IsChecked) { $chosenPreset = 'MasteringOled' }
+            elseif ($rTact -and $rTact.IsChecked) { $chosenPreset = 'TactileHardware' }
+            elseif ($rDual -and $rDual.IsChecked) { $chosenPreset = 'DualTimeline' }
+
+            $chosenCeil = if ($cCeil.SelectedItem) { [double]::Parse([string]$cCeil.SelectedItem.Tag, [System.Globalization.CultureInfo]::InvariantCulture) } else { -1.0 }
+            $chosenZoom = if ($cZoom.SelectedItem) { [double]::Parse([string]$cZoom.SelectedItem.Tag, [System.Globalization.CultureInfo]::InvariantCulture) } else { 60.0 }
+            $chosenFmt  = if ($cFmt.SelectedItem)  { [string]$cFmt.SelectedItem.Tag } else { 'mp3_320' }
+            $chosenMute = if ($cMute) { [bool]$cMute.IsChecked } else { $false }
+
+            $script:appSettings.UiPreset = $chosenPreset
+            $script:appSettings.LimiterCeilingDbfs = $chosenCeil
+            $script:appSettings.DefaultZoomSeconds = $chosenZoom
+            $script:appSettings.DefaultFormat = $chosenFmt
+            $script:appSettings.MuteOutput = $chosenMute
+            Save-AppSettings $script:appSettings
+
+            $session.LimiterCeilingDbfs = $chosenCeil
+            if ($limiterCheckBox) { $limiterCheckBox.Content = "Limiter $($chosenCeil.ToString('F1')) dBTP" }
+            if ($railCeilingTxt) { $railCeilingTxt.Text = "$($chosenCeil.ToString('F1')) dBTP" }
+            Update-LimiterStatusBadge
+
+            $script:currentZoomSeconds = $chosenZoom
+            Update-ZoomStyles
+
+            foreach ($it in $formatCombo.Items) {
+                if ($it.Tag -eq $chosenFmt) { $formatCombo.SelectedItem = $it; break }
+            }
+            if ($muteOutputBox -and $muteOutputBox.IsEnabled) { $muteOutputBox.IsChecked = $chosenMute }
+
+            Apply-UiPreset $chosenPreset
+            $statusMsgText.Text = "✔ Design '$chosenPreset' & Einstellungen angewendet."
+            $dlg.Close()
+        })
+    }
+
+    Fit-WindowToWorkArea $dlg
+    [void]$dlg.ShowDialog()
+}
+
+if ($settingsBtn) { $settingsBtn.Add_Click({ Show-SettingsDialog }) }
+
+# Apply saved zoom & UI preset at startup
+$script:currentZoomSeconds = [double]$script:appSettings.DefaultZoomSeconds
+Update-ZoomStyles
+Apply-UiPreset $script:appSettings.UiPreset
 
 # Apply the latest Rekordbox snapshot on the UI thread.
 $metaTimer = New-Object System.Windows.Threading.DispatcherTimer

@@ -11,13 +11,24 @@ namespace DjStudio.Core.Audio
     /// </summary>
     public static class TelemetryPixelRenderer
     {
-        private const int BgR = 11;
-        private const int BgG = 15;
-        private const int BgB = 23;
-        private static readonly int BgColor = PackBgra(BgR, BgG, BgB);
-        private static readonly int GridColor = PackBgra(23, 32, 48);
-        private static readonly int GridCenterColor = PackBgra(30, 42, 62);
-        private static readonly int UnlitLedColor = PackBgra(19, 27, 41);
+        private static int BgR = 11;
+        private static int BgG = 15;
+        private static int BgB = 23;
+        private static int BgColor = PackBgra(11, 15, 23);
+        private static int GridColor = PackBgra(23, 32, 48);
+        private static int GridCenterColor = PackBgra(30, 42, 62);
+        private static int UnlitLedColor = PackBgra(19, 27, 41);
+
+        public static void SetThemePalette(byte bgR, byte bgG, byte bgB, byte gridR, byte gridG, byte gridB)
+        {
+            BgR = bgR;
+            BgG = bgG;
+            BgB = bgB;
+            BgColor = PackBgra(bgR, bgG, bgB);
+            GridColor = PackBgra(gridR, gridG, gridB);
+            GridCenterColor = PackBgra((byte)Math.Min(255, gridR + 8), (byte)Math.Min(255, gridG + 10), (byte)Math.Min(255, gridB + 14));
+            UnlitLedColor = PackBgra((byte)Math.Min(255, bgR + 8), (byte)Math.Min(255, bgG + 12), (byte)Math.Min(255, bgB + 18));
+        }
         private static readonly int LedRed = PackBgra(239, 68, 68);
         private static readonly int LedAmber = PackBgra(245, 158, 11);
         private static readonly int LedTeal = PackBgra(16, 217, 168);
@@ -1148,6 +1159,97 @@ namespace DjStudio.Core.Audio
                         pixels[y * width + x] = AlphaBlend(pixels[y * width + x], 167, 139, 250, 0.85f);
                     }
                     prevCy = cy;
+                }
+            }
+        }
+
+        public static void RenderSetOverviewRibbon(
+            WaveformBucket[] buckets,
+            int totalSlices,
+            double totalDurationSeconds,
+            double windowSeconds,
+            double[] trackMarkerSeconds,
+            int[] pixels,
+            int width,
+            int height)
+        {
+            if (pixels == null || width <= 0 || height <= 0 || pixels.Length < width * height) return;
+
+            Array.Fill(pixels, BgColor, 0, width * height);
+            int cy = height >> 1;
+            DrawHLine(pixels, width, height, cy, GridCenterColor);
+
+            double totalDur = Math.Max(1.0, totalDurationSeconds > 0.0 ? totalDurationSeconds : totalSlices * 0.020);
+            float maxHalf = Math.Max(3f, height * 0.42f);
+
+            // Tint alternating track segments
+            if (trackMarkerSeconds != null && trackMarkerSeconds.Length > 0)
+            {
+                for (int m = 0; m < trackMarkerSeconds.Length; m++)
+                {
+                    double t0 = trackMarkerSeconds[m];
+                    double t1 = (m + 1 < trackMarkerSeconds.Length) ? trackMarkerSeconds[m + 1] : totalDur;
+                    int x0 = Math.Clamp((int)Math.Round((t0 / totalDur) * (width - 1)), 0, width - 1);
+                    int x1 = Math.Clamp((int)Math.Round((t1 / totalDur) * (width - 1)), x0, width - 1);
+                    byte segR = (m % 3 == 0) ? (byte)14 : ((m % 3 == 1) ? (byte)16 : (byte)139);
+                    byte segG = (m % 3 == 0) ? (byte)165 : ((m % 3 == 1) ? (byte)185 : (byte)92);
+                    byte segB = (m % 3 == 0) ? (byte)233 : ((m % 3 == 1) ? (byte)129 : (byte)246);
+
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        pixels[x] = PackBgra(segR, segG, segB);
+                        if (height > 2) pixels[width + x] = PackBgra(segR, segG, segB);
+                        for (int y = 2; y < height; y++)
+                        {
+                            pixels[y * width + x] = AlphaBlend(pixels[y * width + x], segR, segG, segB, 0.09f);
+                        }
+                    }
+                    DrawVLine(pixels, width, height, x0, 0, height - 1, PinLineColor);
+                }
+            }
+
+            // Full-mix waveform body
+            int bucketCount = buckets != null ? buckets.Length : 0;
+            if (bucketCount > 0 && totalSlices > 0)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int bIdx = Math.Clamp((int)((long)x * bucketCount / width), 0, bucketCount - 1);
+                    WaveformBucket b = buckets[bIdx];
+                    float amp = Math.Clamp(Math.Max(Math.Max(Math.Abs(b.MinL), Math.Abs(b.MaxL)),
+                                                    Math.Max(Math.Abs(b.MinR), Math.Abs(b.MaxR))), 0f, 1f);
+                    int barHalf = (int)Math.Round(FastPow072(amp) * maxHalf);
+                    if (barHalf > 0)
+                    {
+                        int y0 = Math.Clamp(cy - barHalf, 2, height - 1);
+                        int y1 = Math.Clamp(cy + barHalf, 2, height - 1);
+                        int col = b.HasClipped ? ClipTipColor : PinHeadColor;
+                        for (int y = y0; y <= y1; y++)
+                        {
+                            pixels[y * width + x] = col;
+                        }
+                    }
+                }
+            }
+
+            // Active zoom viewport bracket on the right edge
+            if (windowSeconds > 0.0 && totalDur > windowSeconds)
+            {
+                int vx0 = Math.Clamp((int)Math.Round(((totalDur - windowSeconds) / totalDur) * (width - 1)), 0, width - 2);
+                int vx1 = width - 1;
+                for (int x = vx0; x <= vx1; x++)
+                {
+                    for (int y = 0; y < height; y++)
+                    {
+                        pixels[y * width + x] = AlphaBlend(pixels[y * width + x], 34, 211, 238, 0.16f);
+                    }
+                }
+                DrawVLine(pixels, width, height, vx0, 0, height - 1, PinHeadColor);
+                DrawVLine(pixels, width, height, vx1, 0, height - 1, PinHeadColor);
+                for (int x = vx0; x <= vx1; x++)
+                {
+                    pixels[x] = PinHeadColor;
+                    pixels[(height - 1) * width + x] = PinHeadColor;
                 }
             }
         }

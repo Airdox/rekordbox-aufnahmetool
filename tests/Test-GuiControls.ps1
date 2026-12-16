@@ -30,7 +30,8 @@ $requiredControls = @(
     "Deck1TitleText", "Deck2TitleText", "Deck1PlayDot", "Deck2PlayDot", "StatusDot",
     "WaveModeRgbButton", "WaveModeSplitButton", "WaveModeDynButton",
     "SpecModeFftButton", "SpecModeWaterfallButton", "VecModeLissButton", "VecModeRadarButton",
-    "ScopeModeOscButton", "ScopeModeSpecButton", "ScopeImage", "LoudnessHistoryImage", "CrestFactorText"
+    "ScopeModeOscButton", "ScopeModeSpecButton", "ScopeImage", "LoudnessHistoryImage", "CrestFactorText",
+    "SettingsButton", "LeftHardwareRailBorder", "OverviewRibbonBorder", "OverviewImage"
 )
 
 foreach ($c in $requiredControls) {
@@ -94,6 +95,26 @@ if ($null -eq $btnBgSetter -or $btnBgSetter.Value.ToString() -ne "#FF27272A") {
     throw "MetadataDialog Button style missing dark Background (#27272A)!"
 }
 Write-Host "MetadataDialog dark ComboBox & Button styles verified."
+
+# 2c. Parse SettingsDialog XAML and verify all 4 UI Preset cards & controls
+$xamlSettings = Join-Path 'src' 'UI/SettingsDialog.xaml'
+$s4 = [System.IO.File]::OpenRead($xamlSettings)
+$w4 = [System.Windows.Markup.XamlReader]::Load($s4)
+$s4.Dispose()
+Write-Host "SettingsDialog XAML loaded: $($w4.Title)"
+
+$settingsControls = @(
+    "PresetClubConsoleRadio", "PresetMasteringOledRadio",
+    "PresetTactileHardwareRadio", "PresetDualTimelineRadio",
+    "SettingsCeilingComboBox", "SettingsDefaultZoomComboBox", "SettingsDefaultFormatComboBox",
+    "SettingsAutoMuteCheckBox", "CancelSettingsButton", "ApplySettingsButton"
+)
+foreach ($c in $settingsControls) {
+    if ($null -eq $w4.FindName($c)) {
+        throw "Missing control in SettingsDialog: $c"
+    }
+}
+Write-Host "All $($settingsControls.Count) SettingsDialog controls verified."
 
 # 3. Test Session & CUE Export pipeline integration
 $session = New-Object DjStudio.Core.Session.RecordingSession

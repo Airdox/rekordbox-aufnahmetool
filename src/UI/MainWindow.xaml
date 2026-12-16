@@ -539,7 +539,61 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="12,10,12,8" Background="#090B10">
+    <Grid Name="RootShellGrid" Margin="12,10,12,8" Background="#090B10">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Name="LeftRailColumn" Width="0"/>
+            <ColumnDefinition Name="LeftRailGapColumn" Width="0"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- PRESET 3: TACTILE HARDWARE LEFT CONTROL RAIL -->
+        <Border Grid.Column="0" Name="LeftHardwareRailBorder" Visibility="Collapsed"
+                Background="#1A1D24" BorderBrush="#2D3340" BorderThickness="1" CornerRadius="8" Padding="10,8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Tactile Hardware Rotary Trim / Limiter Ceiling Visuals -->
+                <Border Grid.Row="0" Background="#121418" BorderBrush="#282E3A" BorderThickness="1" CornerRadius="6" Padding="8,7" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                            <TextBlock Text="INPUT TRIM" FontSize="8" FontWeight="Bold" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                            <Grid Width="38" Height="38">
+                                <Ellipse Fill="#1E232D" Stroke="#3F4756" StrokeThickness="2"/>
+                                <Ellipse Margin="5" Fill="#121418" Stroke="#22D3EE" StrokeThickness="1.5"/>
+                                <Line X1="19" Y1="6" X2="19" Y2="15" Stroke="#22D3EE" StrokeThickness="2"/>
+                            </Grid>
+                            <TextBlock Text="0.0 dB" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Foreground="#22D3EE" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                            <TextBlock Text="CEILING" FontSize="8" FontWeight="Bold" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                            <Grid Width="38" Height="38">
+                                <Ellipse Fill="#1E232D" Stroke="#3F4756" StrokeThickness="2"/>
+                                <Ellipse Margin="5" Fill="#121418" Stroke="#F97316" StrokeThickness="1.5"/>
+                                <Line X1="26" Y1="10" X2="20" Y2="17" Stroke="#F97316" StrokeThickness="2"/>
+                            </Grid>
+                            <TextBlock Name="RailCeilingReadout" Text="-1.0 dBTP" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Foreground="#F97316" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Dynamic Slot: Transport buttons move here in Tactile Hardware Preset -->
+                <Grid Grid.Row="1" Name="LeftRailTransportHost" Margin="0,0,0,8"/>
+
+                <!-- Dynamic Slot: Live Deck Fader Stage moves here in Tactile Hardware Preset -->
+                <Grid Grid.Row="2" Name="LeftRailMixerHost"/>
+            </Grid>
+        </Border>
+
+        <!-- MAIN STUDIO WORKSPACE -->
+        <Grid Grid.Column="2" Name="MainWorkspaceGrid">
         <Grid.RowDefinitions>
             <!-- Row 0: Sleek Command & Transport Deck -->
             <RowDefinition Height="Auto"/>
@@ -554,7 +608,7 @@
         </Grid.RowDefinitions>
 
         <!-- ROW 0: COMMAND & TRANSPORT DECK -->
-        <Border Grid.Row="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+        <Border Grid.Row="0" Name="TopCommandBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -600,11 +654,13 @@
                     </StackPanel>
 
                     <!-- Tactile Transport Buttons -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Name="RecordButton" Style="{StaticResource RecordButtonStyle}" Content="● AUFNAHME" Width="122" Margin="0,0,6,0"/>
-                        <Button Name="PauseButton" Content="❚❚ PAUSE" Width="88" Margin="0,0,6,0" IsEnabled="False"/>
-                        <Button Name="StopButton" Style="{StaticResource StopButtonStyle}" Content="■ STOP" Width="84" IsEnabled="False"/>
-                    </StackPanel>
+                    <Grid Grid.Column="2" Name="TopTransportHost" VerticalAlignment="Center">
+                        <StackPanel Name="TransportButtonsPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Name="RecordButton" Style="{StaticResource RecordButtonStyle}" Content="● AUFNAHME" Width="122" Margin="0,0,6,0"/>
+                            <Button Name="PauseButton" Content="❚❚ PAUSE" Width="88" Margin="0,0,6,0" IsEnabled="False"/>
+                            <Button Name="StopButton" Style="{StaticResource StopButtonStyle}" Content="■ STOP" Width="84" IsEnabled="False"/>
+                        </StackPanel>
+                    </Grid>
                 </Grid>
 
                 <!-- Sub-row 1: Audio Source, Mute, Format, Limiter & Tools -->
@@ -644,10 +700,12 @@
                         <Border Grid.Column="5" Width="1" Background="#1E293B" Margin="2,2,10,2"/>
 
                         <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Name="ReExportButton" Content="Export..." Padding="9,4" FontSize="11" Margin="0,0,6,0" IsEnabled="False"
+                            <Button Name="ReExportButton" Content="Export..." Padding="9,4" FontSize="11" Margin="0,0,5,0" IsEnabled="False"
                                     ToolTip="Öffnet den Metadaten- &amp; Export-Dialog für die zuletzt beendete Aufnahme erneut."/>
-                            <Button Name="OpenFolderButton" Content="Speicherort..." Padding="9,4" FontSize="11" Margin="0,0,6,0"/>
-                            <Button Name="OpenEditorButton" Content="Mini-Editor" Padding="9,4" FontSize="11"/>
+                            <Button Name="OpenFolderButton" Content="Speicherort..." Padding="9,4" FontSize="11" Margin="0,0,5,0"/>
+                            <Button Name="OpenEditorButton" Content="Mini-Editor" Padding="9,4" FontSize="11" Margin="0,0,5,0"/>
+                            <Button Name="SettingsButton" Content="⚙ Einstellungen" Padding="9,4" FontSize="11"
+                                    ToolTip="Öffnet das Einstellungsmenü: 4 auswählbare Benutzeroberflächen, Limiter-Ceiling &amp; Standardwerte."/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -655,9 +713,10 @@
         </Border>
 
         <!-- ROW 1: HERO CENTERPIECE — 3-BAND RGB SPECTRAL WAVEFORM + LIMITER GR RIBBON + TRACK PINS -->
-        <Border Grid.Row="1" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,8">
+        <Border Grid.Row="1" Name="HeroWaveformBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,8">
             <Grid>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="18"/>
                     <RowDefinition Height="*"/>
@@ -705,8 +764,25 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- PRESET 4: Full-Set Overview Ribbon (00:00:00 .. JETZT + Track Segments + Zoom Bracket) -->
+                <Border Grid.Row="1" Name="OverviewRibbonBorder" Visibility="Collapsed" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" Height="36" Margin="0,0,0,5" ClipToBounds="True">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="30"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" BorderBrush="#1E293B" BorderThickness="0,0,1,0">
+                            <TextBlock Text="SET" FontSize="7.5" FontWeight="Bold" FontFamily="Consolas" Foreground="#22D3EE" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Grid Grid.Column="1">
+                            <Image Name="OverviewImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            <TextBlock Name="OverviewRangeText" Text="GESAMT-SET (00:00:00)" FontSize="7.5" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6,2,0,0" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+
                 <!-- Time-Ruler Strip (18px) -->
-                <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1,1,1,0" CornerRadius="5,5,0,0">
+                <Border Grid.Row="2" Name="TimeRulerBorder" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1,1,1,0" CornerRadius="5,5,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="30"/>
@@ -720,7 +796,7 @@
                 </Border>
 
                 <!-- 3-Band Spectral Waveform Viewport + Left dB Scale + Track Pin Overlay -->
-                <Border Grid.Row="2" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="0,0,5,5" ClipToBounds="True">
+                <Border Grid.Row="3" Name="WaveformViewportBorder" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="0,0,5,5" ClipToBounds="True">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="30"/>
@@ -770,7 +846,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Col 0: FFT SPEKTRUM / WASSERFALL -->
-            <Border Grid.Column="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
+            <Border Grid.Column="0" Name="TelemetrySpecBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -835,7 +911,7 @@
             </Border>
 
             <!-- Col 1: STEREO VECTORSCOPE / RADAR & PHASE -->
-            <Border Grid.Column="2" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
+            <Border Grid.Column="2" Name="TelemetryVecBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -892,7 +968,7 @@
             </Border>
 
             <!-- Col 2: OSZILLOSKOP / WASSERFALL + 60s LUFS & DYNAMIK TRACE -->
-            <Border Grid.Column="4" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
+            <Border Grid.Column="4" Name="TelemetryScopeBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -929,7 +1005,7 @@
             </Border>
 
             <!-- Col 3: LOUDNESS & HEADROOM (BS.1770) -->
-            <Border Grid.Column="6" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
+            <Border Grid.Column="6" Name="TelemetryLoudnessBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -1032,15 +1108,16 @@
         </Grid>
 
         <!-- ROW 3: BOTTOM INTERACTIVE SPLIT (LIVE DECK STAGE + AUTOMATISCHE TRACKLIST) -->
-        <Grid Grid.Row="3" Margin="0,0,0,6">
+        <Grid Grid.Row="3" Name="BottomStageGrid" Margin="0,0,0,6">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="344"/>
-                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Name="BottomDeckColumn" Width="344"/>
+                <ColumnDefinition Name="BottomGapColumn" Width="8"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <!-- Col 0: LIVE DECK STAGE -->
-            <Border Grid.Column="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+            <Grid Grid.Column="0" Name="BottomDeckHost">
+            <Border Name="BottomDeckBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -1134,9 +1211,10 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            </Grid>
 
             <!-- Col 1: AUTOMATISCHE TRACKLIST -->
-            <Border Grid.Column="2" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+            <Border Grid.Column="2" Name="BottomTracklistBorder" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -1177,6 +1255,7 @@
                 <TextBlock Name="StatusMessageText" Text="Bereit für Aufnahme · FLX4 &amp; Synaptics Loopback aktiv" FontSize="10.5" Foreground="#CBD5E1"/>
             </StackPanel>
             <TextBlock Name="DropoutText" Text="Dropouts: 0 | Puffer: 0%" HorizontalAlignment="Right" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="#94A3B8"/>
+        </Grid>
         </Grid>
     </Grid>
 </Window>
