@@ -1321,6 +1321,45 @@ namespace DjStudio.Tests
             int mtrLit = 0;
             for (int i = 0; i < mtrPixels.Length; i++) if (mtrPixels[i] != bgColor) mtrLit++;
             Assert(mtrLit > 1000, $"Expected > 1000 non-background pixels in StudioMeters, got {mtrLit}");
+
+            // 5. Split L/R & Dynamics Waveform Modes + Spectrogram + Oscilloscope + Goniometer + LoudnessHistory
+            TelemetryPixelRenderer.RenderWaveformSplitLR(buckets, 500, 10.0, 10.0, new[] { 2.0 }, wfPixels, wfW, wfH);
+            int splitLit = 0;
+            for (int i = 0; i < wfPixels.Length; i++) if (wfPixels[i] != bgColor) splitLit++;
+            Assert(splitLit > 2000, $"Expected > 2000 lit pixels in Split L/R waveform, got {splitLit}");
+
+            TelemetryPixelRenderer.RenderWaveformDynamics(buckets, 500, 10.0, 10.0, new[] { 2.0 }, wfPixels, wfW, wfH);
+            int dynLit = 0;
+            for (int i = 0; i < wfPixels.Length; i++) if (wfPixels[i] != bgColor) dynLit++;
+            Assert(dynLit > 2000, $"Expected > 2000 lit pixels in Dynamics waveform, got {dynLit}");
+
+            float[] specHist = new float[128 * 32];
+            for (int i = 0; i < specHist.Length; i++) specHist[i] = -25f + (i % 32) * 0.6f;
+            TelemetryPixelRenderer.RenderSpectrogram(specHist, 128, 32, 32, 32, fftPixels, fftW, fftH);
+            int sgLit = 0;
+            for (int i = 0; i < fftPixels.Length; i++) if (fftPixels[i] != bgColor) sgLit++;
+            Assert(sgLit > 1000, $"Expected > 1000 lit pixels in Spectrogram, got {sgLit}");
+
+            float[] scL = new float[256], scR = new float[256];
+            for (int i = 0; i < 256; i++) { scL[i] = 0.7f * (float)Math.Sin(i * 0.15); scR[i] = 0.5f * (float)Math.Cos(i * 0.15); }
+            TelemetryPixelRenderer.RenderOscilloscope(scL, scR, 256, vecPixels, vecW, vecH);
+            int oscLit = 0;
+            for (int i = 0; i < vecPixels.Length; i++) if (vecPixels[i] != bgColor) oscLit++;
+            Assert(oscLit > 400, $"Expected > 400 lit pixels in Oscilloscope, got {oscLit}");
+
+            float[] panBins = new float[33];
+            for (int i = 0; i < 33; i++) panBins[i] = i == 16 ? 0.9f : 0.35f;
+            TelemetryPixelRenderer.RenderStereoGoniometer(panBins, 33, vecPixels, vecW, vecH);
+            int gonLit = 0;
+            for (int i = 0; i < vecPixels.Length; i++) if (vecPixels[i] != bgColor) gonLit++;
+            Assert(gonLit > 400, $"Expected > 400 lit pixels in Stereo Goniometer, got {gonLit}");
+
+            float[] lHist = new float[120], cHist = new float[120];
+            for (int i = 0; i < 120; i++) { lHist[i] = -14f + (float)Math.Sin(i * 0.2) * 3f; cHist[i] = 9f; }
+            TelemetryPixelRenderer.RenderLoudnessHistory(lHist, cHist, 40, 40, mtrPixels, mtrW, mtrH);
+            int lhLit = 0;
+            for (int i = 0; i < mtrPixels.Length; i++) if (mtrPixels[i] != bgColor) lhLit++;
+            Assert(lhLit > 200, $"Expected > 200 lit pixels in Loudness History, got {lhLit}");
         }
 
         private static void TestOptimizationInvariants()

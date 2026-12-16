@@ -9,12 +9,30 @@ namespace DjStudio.Core.Audio
         public const int FftSize = 2048;
         public const int SpectrumBandCount = 32;
         public const int VectorPointCount = 256;
+        public const int ScopePointCount = 256;
+        public const int PanBinCount = 33;
+        public const int SpectrogramColumns = 128;
+        public const int LoudnessHistoryCount = 120;
 
         public float[] SpectrumBandsDb { get; } = new float[SpectrumBandCount];
         public float[] SpectrumPeakHoldDb { get; } = new float[SpectrumBandCount];
         public float[] VectorX { get; } = new float[VectorPointCount];
         public float[] VectorY { get; } = new float[VectorPointCount];
         public int VectorCount { get; set; }
+        public float[] ScopeL { get; } = new float[ScopePointCount];
+        public float[] ScopeR { get; } = new float[ScopePointCount];
+        public int ScopeCount { get; set; }
+        public float CrestFactorDb { get; set; }
+        public float[] PanHistogram { get; } = new float[PanBinCount];
+        public float[] SpectrogramHistoryDb { get; } = new float[SpectrogramColumns * SpectrumBandCount];
+        public int SpectrogramHeadColumn { get; set; }
+        public int SpectrogramFilledColumns { get; set; }
+        public long SpectrogramVersion { get; set; }
+        public float[] ShortTermHistoryLufs { get; } = new float[LoudnessHistoryCount];
+        public float[] CrestHistoryDb { get; } = new float[LoudnessHistoryCount];
+        public int LoudnessHistoryHead { get; set; }
+        public int LoudnessHistoryFilled { get; set; }
+        public long LoudnessHistoryVersion { get; set; }
         public float PhaseCorrelation { get; set; }
         public double MomentaryLufs { get; set; } = -70.0;
         public double ShortTermLufs { get; set; } = -70.0;
@@ -36,6 +54,10 @@ namespace DjStudio.Core.Audio
         private const int FftSize = TelemetrySnapshot.FftSize;
         private const int BandCount = TelemetrySnapshot.SpectrumBandCount;
         private const int VectorSize = TelemetrySnapshot.VectorPointCount;
+        private const int ScopeSize = TelemetrySnapshot.ScopePointCount;
+        private const int PanBins = TelemetrySnapshot.PanBinCount;
+        private const int SpecCols = TelemetrySnapshot.SpectrogramColumns;
+        private const int LoudHistSize = TelemetrySnapshot.LoudnessHistoryCount;
         private const int LufsBinCount = 30; // 30 x 100ms = 3.0s Short-Term window
         private const int HistBins = 801;    // -70.0 to +10.0 LUFS in 0.1 LU steps
         private const float MinSpectrumDb = -60f;
@@ -106,9 +128,25 @@ namespace DjStudio.Core.Audio
         private long lastIntegratedHistVersion = -1;
         private double cachedIntegratedLufs = MinLufs;
         private float smoothedCorrelation;
+        private float smoothedCrestDb;
         private bool hasCorrelationSample;
         private bool spectrumSettled = true;
         private long lastSnapshotTicks;
+
+        private readonly float[] panHistogram = new float[PanBins];
+        private readonly float[] panInstBins = new float[PanBins];
+        private readonly float[] spectrogramRing = new float[SpecCols * BandCount];
+        private int specHeadCol;
+        private int specFilledCols;
+        private long specVersion;
+        private long lastSpecColTicks;
+
+        private readonly float[] lufsHistRing = new float[LoudHistSize];
+        private readonly float[] crestHistRing = new float[LoudHistSize];
+        private int lufsHistHead;
+        private int lufsHistFilled;
+        private long lufsHistVersion;
+        private long lastLufsSampleTicks;
 
         public RealtimeTelemetryAnalyzer()
         {
@@ -287,11 +325,26 @@ namespace DjStudio.Core.Audio
                 peakHoldUntilTicks[b] = 0;
             }
             smoothedCorrelation = 0f;
+            smoothedCrestDb = 0f;
             hasCorrelationSample = false;
             spectrumSettled = true;
             lastIntegratedHistVersion = -1;
             cachedIntegratedLufs = MinLufs;
             lastSnapshotTicks = 0;
+
+            Array.Clear(panHistogram, 0, PanBins);
+            Array.Fill(spectrogramRing, MinSpectrumDb);
+            specHeadCol = 0;
+            specFilledCols = 0;
+            specVersion++;
+            lastSpecColTicks = 0;
+
+            Array.Fill(lufsHistRing, (float)MinLufs);
+            Array.Clear(crestHistRing, 0, LoudHistSize);
+            lufsHistHead = 0;
+            lufsHistFilled = 0;
+            lufsHistVersion++;
+            lastLufsSampleTicks = 0;
         }
 
         public void ResetIntegrated()
@@ -474,7 +527,9 @@ namespace DjStudio.Core.Audio
 
             ComputeSpectrum(target, availableFrames, ringHasSignal, now, dt);
             ComputeVectorscopeAndCorrelation(target, availableFrames, ringHasSignal, dt);
+            ComputeOscilloscopeAndCrest(target, availableFrames, ringHasSignal, dt);
             ComputeLufs(target, snapBinsFilled, snapBinWriteIdx, snapCurBinSumSq, snapCurBinFrames, snapHistVersion, needHistCopy);
+            RecordTelemetryHistories(target, now);
         }
 
         private void ComputeSpectrum(TelemetrySnapshot target, int availableFrames, bool ringHasSignal, long now, float dt)
@@ -636,22 +691,56 @@ namespace DjStudio.Core.Audio
                     ? 0f
                     : Math.Clamp(smoothedCorrelation * (1f - idleAlpha), -1f, 1f);
                 target.PhaseCorrelation = smoothedCorrelation;
+
+                float panDecay = (float)Math.Exp(-dt / 0.15);
+                for (int b = 0; b < PanBins; b++)
+                {
+                    panHistogram[b] = panHistogram[b] < 0.002f ? 0f : panHistogram[b] * panDecay;
+                    target.PanHistogram[b] = panHistogram[b];
+                }
                 return;
             }
 
             int vecCount = Math.Min(VectorSize, availableFrames);
             target.VectorCount = vecCount;
+            Array.Clear(panInstBins, 0, PanBins);
 
             if (vecCount > 0)
             {
                 int vecStart = FftSize - vecCount;
                 const float invSqrt2 = 0.70710678f;
+                float maxBinEnergy = 1e-6f;
                 for (int i = 0; i < vecCount; i++)
                 {
                     float l = snapL[vecStart + i];
                     float r = snapR[vecStart + i];
                     target.VectorX[i] = (l - r) * invSqrt2;
                     target.VectorY[i] = (l + r) * invSqrt2;
+
+                    float al = Math.Abs(l);
+                    float ar = Math.Abs(r);
+                    float mag = al + ar;
+                    if (mag > 1e-4f)
+                    {
+                        float pan = (ar - al) / mag; // -1 (L) .. +1 (R)
+                        int pBin = Math.Clamp((int)Math.Round(((pan + 1f) * 0.5f) * (PanBins - 1)), 0, PanBins - 1);
+                        float w = mag * 0.5f;
+                        panInstBins[pBin] += w;
+                        if (panInstBins[pBin] > maxBinEnergy) maxBinEnergy = panInstBins[pBin];
+                    }
+                }
+
+                float invMax = 1f / maxBinEnergy;
+                float panAttack = 0.45f;
+                float panRel = (float)Math.Exp(-dt / 0.12);
+                for (int b = 0; b < PanBins; b++)
+                {
+                    float inst = Math.Clamp(panInstBins[b] * invMax, 0f, 1f);
+                    float cur = panHistogram[b];
+                    panHistogram[b] = inst >= cur
+                        ? cur + panAttack * (inst - cur)
+                        : inst + panRel * (cur - inst);
+                    target.PanHistogram[b] = panHistogram[b];
                 }
             }
 
@@ -697,6 +786,110 @@ namespace DjStudio.Core.Audio
             float corrAlpha = 1f - (float)Math.Exp(-dt / 0.10);
             smoothedCorrelation = Math.Clamp(smoothedCorrelation + corrAlpha * (corr - smoothedCorrelation), -1f, 1f);
             target.PhaseCorrelation = smoothedCorrelation;
+        }
+
+        private void ComputeOscilloscopeAndCrest(TelemetrySnapshot target, int availableFrames, bool ringHasSignal, float dt)
+        {
+            if (availableFrames == 0 || !ringHasSignal)
+            {
+                target.ScopeCount = 0;
+                float crestDecay = (float)Math.Exp(-dt / 0.25);
+                smoothedCrestDb = smoothedCrestDb < 0.05f ? 0f : smoothedCrestDb * crestDecay;
+                target.CrestFactorDb = smoothedCrestDb;
+                return;
+            }
+
+            int count = Math.Min(ScopeSize, availableFrames);
+            target.ScopeCount = count;
+            int minStart = Math.Max(0, FftSize - availableFrames);
+            int latestStart = FftSize - count;
+            int searchFrom = Math.Max(minStart + 1, latestStart - 512);
+
+            // Rising zero-crossing trigger search on mono sum for rock-steady scope sync
+            int triggerIdx = latestStart;
+            float bestSlope = -1f;
+            float prevMono = 0.5f * (snapL[searchFrom - 1] + snapR[searchFrom - 1]);
+            for (int i = searchFrom; i <= latestStart; i++)
+            {
+                float curMono = 0.5f * (snapL[i] + snapR[i]);
+                if (prevMono <= 0f && curMono > 0f)
+                {
+                    float slope = curMono - prevMono;
+                    if (slope > bestSlope)
+                    {
+                        bestSlope = slope;
+                        triggerIdx = i;
+                    }
+                }
+                prevMono = curMono;
+            }
+
+            Array.Copy(snapL, triggerIdx, target.ScopeL, 0, count);
+            Array.Copy(snapR, triggerIdx, target.ScopeR, 0, count);
+
+            // Instantaneous Crest Factor (Peak / RMS in dB across latest window)
+            int crestCount = Math.Min(FftSize, availableFrames);
+            int cStart = FftSize - crestCount;
+            float maxAbs = 0f;
+            double sumSq = 0.0;
+            for (int i = cStart; i < FftSize; i++)
+            {
+                float al = Math.Abs(snapL[i]);
+                float ar = Math.Abs(snapR[i]);
+                if (al > maxAbs) maxAbs = al;
+                if (ar > maxAbs) maxAbs = ar;
+                sumSq += 0.5 * (al * al + ar * ar);
+            }
+            double rms = Math.Sqrt(sumSq / Math.Max(1, crestCount));
+            float instCrest = (rms > 1e-6 && maxAbs > 1e-5f)
+                ? (float)Math.Clamp(20.0 * Math.Log10(maxAbs / rms), 0.0, 30.0)
+                : 0f;
+            float alpha = 1f - (float)Math.Exp(-dt / 0.15);
+            smoothedCrestDb += alpha * (instCrest - smoothedCrestDb);
+            target.CrestFactorDb = smoothedCrestDb;
+        }
+
+        private void RecordTelemetryHistories(TelemetrySnapshot target, long now)
+        {
+            if (target.SpectrumActive && (specFilledCols == 0 || now - lastSpecColTicks >= 45))
+            {
+                lastSpecColTicks = now;
+                int dstBase = specHeadCol * BandCount;
+                Array.Copy(target.SpectrumBandsDb, 0, spectrogramRing, dstBase, BandCount);
+                specHeadCol = (specHeadCol + 1) % SpecCols;
+                if (specFilledCols < SpecCols) specFilledCols++;
+                specVersion++;
+            }
+
+            target.SpectrogramHeadColumn = specHeadCol;
+            target.SpectrogramFilledColumns = specFilledCols;
+            target.SpectrogramVersion = specVersion;
+            if (specVersion > 0)
+            {
+                Array.Copy(spectrogramRing, target.SpectrogramHistoryDb, SpecCols * BandCount);
+            }
+
+            if (lufsHistFilled == 0 || now - lastLufsSampleTicks >= 500)
+            {
+                if (target.VectorSignalActive || lufsHistFilled > 0)
+                {
+                    lastLufsSampleTicks = now;
+                    lufsHistRing[lufsHistHead] = (float)target.ShortTermLufs;
+                    crestHistRing[lufsHistHead] = target.CrestFactorDb;
+                    lufsHistHead = (lufsHistHead + 1) % LoudHistSize;
+                    if (lufsHistFilled < LoudHistSize) lufsHistFilled++;
+                    lufsHistVersion++;
+                }
+            }
+
+            target.LoudnessHistoryHead = lufsHistHead;
+            target.LoudnessHistoryFilled = lufsHistFilled;
+            target.LoudnessHistoryVersion = lufsHistVersion;
+            if (lufsHistVersion > 0)
+            {
+                Array.Copy(lufsHistRing, target.ShortTermHistoryLufs, LoudHistSize);
+                Array.Copy(crestHistRing, target.CrestHistoryDb, LoudHistSize);
+            }
         }
 
         private void ComputeLufs(TelemetrySnapshot target, int snapBinsFilled, int snapBinWriteIdx,

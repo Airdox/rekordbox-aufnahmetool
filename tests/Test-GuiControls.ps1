@@ -27,7 +27,10 @@ $requiredControls = @(
     "WaveformImage", "SpectrumImage", "VectorscopeImage", "MetersImage",
     "PhaseTrackCanvas", "PhaseFillRect", "PhaseThumbBorder", "PhaseCorrelationText",
     "MomentaryLufsText", "ShortTermLufsText", "IntegratedLufsText", "MeterGrText",
-    "Deck1TitleText", "Deck2TitleText", "Deck1PlayDot", "Deck2PlayDot", "StatusDot"
+    "Deck1TitleText", "Deck2TitleText", "Deck1PlayDot", "Deck2PlayDot", "StatusDot",
+    "WaveModeRgbButton", "WaveModeSplitButton", "WaveModeDynButton",
+    "SpecModeFftButton", "SpecModeWaterfallButton", "VecModeLissButton", "VecModeRadarButton",
+    "ScopeModeOscButton", "ScopeModeSpecButton", "ScopeImage", "LoudnessHistoryImage", "CrestFactorText"
 )
 
 foreach ($c in $requiredControls) {

@@ -84,6 +84,20 @@ $zoom30sBtn = $window.FindName("Zoom30sButton")
 $zoom60sBtn = $window.FindName("Zoom60sButton")
 $zoom3mBtn  = $window.FindName("Zoom3mButton")
 $zoomAllBtn = $window.FindName("ZoomAllButton")
+$waveModeRgbBtn   = $window.FindName("WaveModeRgbButton")
+$waveModeSplitBtn = $window.FindName("WaveModeSplitButton")
+$waveModeDynBtn   = $window.FindName("WaveModeDynButton")
+$waveTitleText    = $window.FindName("WaveTitleText")
+$specModeFftBtn   = $window.FindName("SpecModeFftButton")
+$specModeWfBtn    = $window.FindName("SpecModeWaterfallButton")
+$vecModeLissBtn   = $window.FindName("VecModeLissButton")
+$vecModeRadarBtn  = $window.FindName("VecModeRadarButton")
+$scopeModeOscBtn  = $window.FindName("ScopeModeOscButton")
+$scopeModeSpecBtn = $window.FindName("ScopeModeSpecButton")
+$scopeLegendText  = $window.FindName("ScopeLegendText")
+$crestFactorText  = $window.FindName("CrestFactorText")
+$scopeImage       = $window.FindName("ScopeImage")
+$loudHistImage    = $window.FindName("LoudnessHistoryImage")
 
 function Fit-WindowToWorkArea {
     param([System.Windows.Window] $win)
@@ -404,6 +418,75 @@ if ($zoom30sBtn) { $zoom30sBtn.Add_Click({ $script:currentZoomSeconds = 30.0; Up
 if ($zoom60sBtn) { $zoom60sBtn.Add_Click({ $script:currentZoomSeconds = 60.0; Update-ZoomStyles }) }
 if ($zoom3mBtn)  { $zoom3mBtn.Add_Click({  $script:currentZoomSeconds = 180.0; Update-ZoomStyles }) }
 if ($zoomAllBtn) { $zoomAllBtn.Add_Click({ $script:currentZoomSeconds = 0.0;   Update-ZoomStyles }) }
+
+# ----------------------------------------------------
+# Telemetry & Waveform View Mode Switchers
+# ----------------------------------------------------
+$script:waveVizMode  = 'rgb'   # 'rgb' | 'split' | 'dyn'
+$script:specVizMode  = 'fft'   # 'fft' | 'waterfall'
+$script:vecVizMode   = 'liss'  # 'liss' | 'radar'
+$script:scopeVizMode = 'osc'   # 'osc' | 'spec'
+
+function Update-ModePillGroup {
+    param([array] $Entries, [string] $ActiveTag)
+    foreach ($entry in $Entries) {
+        if ($entry.Btn) {
+            if ($entry.Tag -eq $ActiveTag) {
+                $entry.Btn.Background = $script:brushZoomActiveBg
+                $entry.Btn.Foreground = $script:brushZoomActiveFg
+            }
+            else {
+                $entry.Btn.Background = $script:brushZoomNormalBg
+                $entry.Btn.Foreground = $script:brushZoomNormalFg
+            }
+        }
+    }
+}
+
+function Set-WaveVizMode {
+    param([string] $Mode)
+    $script:waveVizMode = $Mode
+    $script:lastWaveVer = -1L
+    Update-ModePillGroup @(@{ Btn = $waveModeRgbBtn; Tag = 'rgb' }, @{ Btn = $waveModeSplitBtn; Tag = 'split' }, @{ Btn = $waveModeDynBtn; Tag = 'dyn' }) $Mode
+    if ($waveTitleText) {
+        $waveTitleText.Text = if ($Mode -eq 'split') { 'STEREO L/R WELLENFORM' } elseif ($Mode -eq 'dyn') { 'DYNAMIK & CREST WELLENFORM' } else { '3-BAND RGB WELLENFORM' }
+    }
+}
+if ($waveModeRgbBtn)   { $waveModeRgbBtn.Add_Click({   Set-WaveVizMode 'rgb' }) }
+if ($waveModeSplitBtn) { $waveModeSplitBtn.Add_Click({ Set-WaveVizMode 'split' }) }
+if ($waveModeDynBtn)   { $waveModeDynBtn.Add_Click({   Set-WaveVizMode 'dyn' }) }
+
+function Set-SpecVizMode {
+    param([string] $Mode)
+    $script:specVizMode = $Mode
+    $script:specSettled = $false
+    $script:lastSpecVer = -1L
+    Update-ModePillGroup @(@{ Btn = $specModeFftBtn; Tag = 'fft' }, @{ Btn = $specModeWfBtn; Tag = 'waterfall' }) $Mode
+}
+if ($specModeFftBtn) { $specModeFftBtn.Add_Click({ Set-SpecVizMode 'fft' }) }
+if ($specModeWfBtn)  { $specModeWfBtn.Add_Click({  Set-SpecVizMode 'waterfall' }) }
+
+function Set-VecVizMode {
+    param([string] $Mode)
+    $script:vecVizMode = $Mode
+    $script:vecFadeFrames = 2
+    Update-ModePillGroup @(@{ Btn = $vecModeLissBtn; Tag = 'liss' }, @{ Btn = $vecModeRadarBtn; Tag = 'radar' }) $Mode
+}
+if ($vecModeLissBtn)  { $vecModeLissBtn.Add_Click({  Set-VecVizMode 'liss' }) }
+if ($vecModeRadarBtn) { $vecModeRadarBtn.Add_Click({ Set-VecVizMode 'radar' }) }
+
+function Set-ScopeVizMode {
+    param([string] $Mode)
+    $script:scopeVizMode = $Mode
+    $script:scopeSettled = $false
+    $script:lastScopeSpecVer = -1L
+    Update-ModePillGroup @(@{ Btn = $scopeModeOscBtn; Tag = 'osc' }, @{ Btn = $scopeModeSpecBtn; Tag = 'spec' }) $Mode
+    if ($scopeLegendText) {
+        $scopeLegendText.Text = if ($Mode -eq 'spec') { '20Hz-20kHz WATERFALL' } else { 'L/R ZERO-SYNC' }
+    }
+}
+if ($scopeModeOscBtn)  { $scopeModeOscBtn.Add_Click({  Set-ScopeVizMode 'osc' }) }
+if ($scopeModeSpecBtn) { $scopeModeSpecBtn.Add_Click({ Set-ScopeVizMode 'spec' }) }
 
 if ($reExportBtn) {
     $reExportBtn.Add_Click({
@@ -848,9 +931,11 @@ $script:telemetrySnapshot = [DjStudio.Core.Audio.TelemetrySnapshot]::new()
 
 # Pre-allocated WriteableBitmap + int[] pixel surfaces (lazy resize only on ActualWidth/ActualHeight change)
 $script:waveSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
-$script:specSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
-$script:vecSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
-$script:mtrSurface  = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:specSurface     = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:vecSurface      = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:scopeSurface    = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:loudHistSurface = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
+$script:mtrSurface      = @{ Bitmap = $null; Pixels = $null; Width = 0; Height = 0; Stride = 0; DirtyRect = [System.Windows.Int32Rect]::Empty; JustResized = $false }
 
 $script:lastSecInt = -1
 $script:lastCh1Q = -1
@@ -869,8 +954,13 @@ $script:lastIntStr = ''
 $script:lastCorrQ = -9999
 $script:lastPhaseW = -1.0
 $script:lastGrText = ''
+$script:lastCrestStr = ''
 $script:lastDropoutKey = ''
 $script:specSettled = $false
+$script:scopeSettled = $false
+$script:lastSpecVer = -1L
+$script:lastScopeSpecVer = -1L
+$script:lastLoudHistVer = -1L
 $script:vecFadeFrames = 1
 
 function Ensure-PixelSurface {
@@ -1165,9 +1255,24 @@ $timer.Add_Tick({
                 }
             }
 
-            # Render FFT Spectrum WriteableBitmap (skip when settled & not resized)
+            # Render FFT Spectrum or Rolling Waterfall Spectrogram (skip when settled/unchanged & not resized)
             if (Ensure-PixelSurface $script:specSurface $spectrumImage) {
-                if ($script:specSurface.JustResized -or $snap.SpectrumActive -or -not $script:specSettled) {
+                if ($script:specVizMode -eq 'waterfall') {
+                    if ($script:specSurface.JustResized -or $snap.SpectrogramVersion -ne $script:lastSpecVer) {
+                        $script:lastSpecVer = $snap.SpectrogramVersion
+                        [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderSpectrogram(
+                            $snap.SpectrogramHistoryDb,
+                            [DjStudio.Core.Audio.TelemetrySnapshot]::SpectrogramColumns,
+                            $snap.SpectrogramHeadColumn,
+                            $snap.SpectrogramFilledColumns,
+                            [DjStudio.Core.Audio.TelemetrySnapshot]::SpectrumBandCount,
+                            $script:specSurface.Pixels,
+                            $script:specSurface.Width,
+                            $script:specSurface.Height)
+                        $script:specSurface.Bitmap.WritePixels($script:specSurface.DirtyRect, $script:specSurface.Pixels, $script:specSurface.Stride, 0)
+                    }
+                }
+                elseif ($script:specSurface.JustResized -or $snap.SpectrumActive -or -not $script:specSettled) {
                     [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderFftSpectrum(
                         $snap.SpectrumBandsDb,
                         $snap.SpectrumPeakHoldDb,
@@ -1179,7 +1284,7 @@ $timer.Add_Tick({
                 }
             }
 
-            # Render Stereo Vectorscope WriteableBitmap (skip once phosphor decay finishes)
+            # Render Stereo Vectorscope or Polar Goniometer Radar (skip once phosphor decay finishes)
             if (Ensure-PixelSurface $script:vecSurface $vectorscopeImage) {
                 if ($snap.VectorSignalActive -and $snap.VectorCount -gt 0) {
                     $script:vecFadeFrames = 45
@@ -1189,15 +1294,78 @@ $timer.Add_Tick({
                 }
 
                 if ($script:vecFadeFrames -gt 0) {
-                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderVectorscope(
-                        $snap.VectorX,
-                        $snap.VectorY,
-                        $snap.VectorCount,
-                        $script:vecSurface.Pixels,
-                        $script:vecSurface.Width,
-                        $script:vecSurface.Height)
+                    if ($script:vecVizMode -eq 'radar') {
+                        [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderStereoGoniometer(
+                            $snap.PanHistogram,
+                            [DjStudio.Core.Audio.TelemetrySnapshot]::PanBinCount,
+                            $script:vecSurface.Pixels,
+                            $script:vecSurface.Width,
+                            $script:vecSurface.Height)
+                    }
+                    else {
+                        [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderVectorscope(
+                            $snap.VectorX,
+                            $snap.VectorY,
+                            $snap.VectorCount,
+                            $script:vecSurface.Pixels,
+                            $script:vecSurface.Width,
+                            $script:vecSurface.Height)
+                    }
                     $script:vecSurface.Bitmap.WritePixels($script:vecSurface.DirtyRect, $script:vecSurface.Pixels, $script:vecSurface.Stride, 0)
                     $script:vecFadeFrames--
+                }
+            }
+
+            # Render Zero-Crossing Triggered Oscilloscope or Secondary Waterfall + Crest Readout
+            if ($crestFactorText) {
+                $cFactorStr = "CREST $($snap.CrestFactorDb.ToString('F1'))dB"
+                if ($script:lastCrestStr -ne $cFactorStr) {
+                    $script:lastCrestStr = $cFactorStr
+                    $crestFactorText.Text = $cFactorStr
+                }
+            }
+            if (Ensure-PixelSurface $script:scopeSurface $scopeImage) {
+                if ($script:scopeVizMode -eq 'spec') {
+                    if ($script:scopeSurface.JustResized -or $snap.SpectrogramVersion -ne $script:lastScopeSpecVer) {
+                        $script:lastScopeSpecVer = $snap.SpectrogramVersion
+                        [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderSpectrogram(
+                            $snap.SpectrogramHistoryDb,
+                            [DjStudio.Core.Audio.TelemetrySnapshot]::SpectrogramColumns,
+                            $snap.SpectrogramHeadColumn,
+                            $snap.SpectrogramFilledColumns,
+                            [DjStudio.Core.Audio.TelemetrySnapshot]::SpectrumBandCount,
+                            $script:scopeSurface.Pixels,
+                            $script:scopeSurface.Width,
+                            $script:scopeSurface.Height)
+                        $script:scopeSurface.Bitmap.WritePixels($script:scopeSurface.DirtyRect, $script:scopeSurface.Pixels, $script:scopeSurface.Stride, 0)
+                    }
+                }
+                elseif ($script:scopeSurface.JustResized -or ($snap.VectorSignalActive -and $snap.ScopeCount -gt 1) -or -not $script:scopeSettled) {
+                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderOscilloscope(
+                        $snap.ScopeL,
+                        $snap.ScopeR,
+                        $snap.ScopeCount,
+                        $script:scopeSurface.Pixels,
+                        $script:scopeSurface.Width,
+                        $script:scopeSurface.Height)
+                    $script:scopeSurface.Bitmap.WritePixels($script:scopeSurface.DirtyRect, $script:scopeSurface.Pixels, $script:scopeSurface.Stride, 0)
+                    $script:scopeSettled = -not $snap.VectorSignalActive
+                }
+            }
+
+            # Render 60s Short-Term LUFS & Crest Sparkline (only redraws on new 500ms sample or resize)
+            if (Ensure-PixelSurface $script:loudHistSurface $loudHistImage) {
+                if ($script:loudHistSurface.JustResized -or $snap.LoudnessHistoryVersion -ne $script:lastLoudHistVer) {
+                    $script:lastLoudHistVer = $snap.LoudnessHistoryVersion
+                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderLoudnessHistory(
+                        $snap.ShortTermHistoryLufs,
+                        $snap.CrestHistoryDb,
+                        $snap.LoudnessHistoryHead,
+                        $snap.LoudnessHistoryFilled,
+                        $script:loudHistSurface.Pixels,
+                        $script:loudHistSurface.Width,
+                        $script:loudHistSurface.Height)
+                    $script:loudHistSurface.Bitmap.WritePixels($script:loudHistSurface.DirtyRect, $script:loudHistSurface.Pixels, $script:loudHistSurface.Stride, 0)
                 }
             }
         }
@@ -1287,15 +1455,39 @@ $timer.Add_Tick({
                     $script:lastWaveH = $wh
                     $script:lastWaveZoom = $script:currentZoomSeconds
 
-                    [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderWaveform3Band(
-                        $script:waveformBuckets,
-                        $totalSlices,
-                        $script:currentZoomSeconds,
-                        $totalDur,
-                        $script:trackMarkerSeconds,
-                        $script:waveSurface.Pixels,
-                        $ww,
-                        $wh)
+                    if ($script:waveVizMode -eq 'split') {
+                        [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderWaveformSplitLR(
+                            $script:waveformBuckets,
+                            $totalSlices,
+                            $script:currentZoomSeconds,
+                            $totalDur,
+                            $script:trackMarkerSeconds,
+                            $script:waveSurface.Pixels,
+                            $ww,
+                            $wh)
+                    }
+                    elseif ($script:waveVizMode -eq 'dyn') {
+                        [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderWaveformDynamics(
+                            $script:waveformBuckets,
+                            $totalSlices,
+                            $script:currentZoomSeconds,
+                            $totalDur,
+                            $script:trackMarkerSeconds,
+                            $script:waveSurface.Pixels,
+                            $ww,
+                            $wh)
+                    }
+                    else {
+                        [DjStudio.Core.Audio.TelemetryPixelRenderer]::RenderWaveform3Band(
+                            $script:waveformBuckets,
+                            $totalSlices,
+                            $script:currentZoomSeconds,
+                            $totalDur,
+                            $script:trackMarkerSeconds,
+                            $script:waveSurface.Pixels,
+                            $ww,
+                            $wh)
+                    }
                     $script:waveSurface.Bitmap.WritePixels($script:waveSurface.DirtyRect, $script:waveSurface.Pixels, $script:waveSurface.Stride, 0)
 
                     if ($waveformCanvas) {

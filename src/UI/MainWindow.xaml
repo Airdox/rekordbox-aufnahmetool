@@ -544,9 +544,9 @@
             <!-- Row 0: Sleek Command & Transport Deck -->
             <RowDefinition Height="Auto"/>
             <!-- Row 1: Hero 3-Band RGB Spectral Waveform + Limiter GR Ribbon + Track Pins -->
-            <RowDefinition Height="1.28*" MinHeight="132"/>
-            <!-- Row 2: 3-Column Studio Telemetry Suite -->
-            <RowDefinition Height="162"/>
+            <RowDefinition Height="1.24*" MinHeight="130"/>
+            <!-- Row 2: 4-Column Studio Telemetry Suite -->
+            <RowDefinition Height="170"/>
             <!-- Row 3: Bottom Interactive Split (Live Deck Stage + Automatische Tracklist) -->
             <RowDefinition Height="1.00*" MinHeight="118"/>
             <!-- Row 4: Compact Studio Footer -->
@@ -672,11 +672,14 @@
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse Width="6" Height="6" Fill="#22D3EE" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="3-BAND RGB WELLENFORM" FontSize="10.5" FontWeight="Bold" Foreground="#E2E8F0" VerticalAlignment="Center"/>
+                        <TextBlock Name="WaveTitleText" Text="3-BAND RGB WELLENFORM" FontSize="10.5" FontWeight="Bold" Foreground="#E2E8F0" VerticalAlignment="Center"/>
                         <TextBlock Text=" · BASS" FontSize="9.5" FontWeight="Bold" Foreground="#FB7185" VerticalAlignment="Center" Margin="6,0,0,0"/>
                         <TextBlock Text=" / MID" FontSize="9.5" FontWeight="Bold" Foreground="#2DD4BF" VerticalAlignment="Center"/>
                         <TextBlock Text=" / HIGH" FontSize="9.5" FontWeight="Bold" Foreground="#A78BFA" VerticalAlignment="Center"/>
-                        <TextBlock Text=" · GR RIBBON" FontSize="9.5" FontWeight="Bold" Foreground="#F59E0B" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        <TextBlock Text=" · GR RIBBON" FontSize="9.5" FontWeight="Bold" Foreground="#F59E0B" VerticalAlignment="Center" Margin="4,0,10,0"/>
+                        <Button Name="WaveModeRgbButton" Content="RGB" Padding="6,1" FontSize="9.5" Margin="0,0,3,0" Background="#0E7490" Foreground="#FFFFFF" ToolTip="3-Band Spektral-Wellenform (Bass/Mid/High)"/>
+                        <Button Name="WaveModeSplitButton" Content="L/R" Padding="6,1" FontSize="9.5" Margin="0,0,3,0" Background="#1E293B" Foreground="#CBD5E1" ToolTip="Getrennte Stereo-Ansicht Links (Cyan) / Rechts (Emerald)"/>
+                        <Button Name="WaveModeDynButton" Content="DYNAMIK" Padding="6,1" FontSize="9.5" Background="#1E293B" Foreground="#CBD5E1" ToolTip="Dynamik- &amp; Crest-Hüllkurve (True Peak vs. RMS)"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -754,18 +757,20 @@
             </Grid>
         </Border>
 
-        <!-- ROW 2: 3-COLUMN STUDIO TELEMETRY SUITE -->
+        <!-- ROW 2: 4-COLUMN STUDIO TELEMETRY SUITE -->
         <Grid Grid.Row="2" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.08*"/>
+                <ColumnDefinition Width="1.02*"/>
                 <ColumnDefinition Width="8"/>
-                <ColumnDefinition Width="0.92*"/>
+                <ColumnDefinition Width="0.88*"/>
                 <ColumnDefinition Width="8"/>
-                <ColumnDefinition Width="1.08*"/>
+                <ColumnDefinition Width="0.98*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="1.04*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Col 0: FFT SPEKTRUM -->
-            <Border Grid.Column="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+            <!-- Col 0: FFT SPEKTRUM / WASSERFALL -->
+            <Border Grid.Column="0" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -773,18 +778,21 @@
                         <RowDefinition Height="14"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,5">
-                        <TextBlock Text="FFT SPEKTRUM" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1"/>
-                        <TextBlock Text="20Hz–20kHz · PEAK HOLD" FontSize="9" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <Grid Grid.Row="0" Margin="0,0,0,4">
+                        <TextBlock Text="SPEKTRUM" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Name="SpecModeFftButton" Content="FFT" Padding="5,1" FontSize="8.5" Margin="0,0,3,0" Background="#0E7490" Foreground="#FFFFFF"/>
+                            <Button Name="SpecModeWaterfallButton" Content="WASSERFALL" Padding="5,1" FontSize="8.5" Background="#1E293B" Foreground="#CBD5E1"/>
+                        </StackPanel>
                     </Grid>
 
                     <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="26"/>
+                                <ColumnDefinition Width="24"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" BorderBrush="#1E293B" BorderThickness="0,0,1,0" Padding="0,2,4,2">
+                            <Border Grid.Column="0" BorderBrush="#1E293B" BorderThickness="0,0,1,0" Padding="0,2,3,2">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="*"/>
@@ -807,7 +815,7 @@
                     </Border>
 
                     <!-- Frequency Scale -->
-                    <Grid Grid.Row="2" Margin="26,2,0,0">
+                    <Grid Grid.Row="2" Margin="24,2,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
@@ -816,18 +824,18 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="20Hz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Left"/>
-                        <TextBlock Grid.Column="1" Text="100Hz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
-                        <TextBlock Grid.Column="2" Text="500Hz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
-                        <TextBlock Grid.Column="3" Text="1kHz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
-                        <TextBlock Grid.Column="4" Text="5kHz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
-                        <TextBlock Grid.Column="5" Text="20kHz" FontSize="8" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="0" Text="20Hz" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Left"/>
+                        <TextBlock Grid.Column="1" Text="100" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="500" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="1k" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="5k" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="20kHz" FontSize="7.5" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right"/>
                     </Grid>
                 </Grid>
             </Border>
 
-            <!-- Col 1: STEREO VECTORSCOPE & PHASE -->
-            <Border Grid.Column="2" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+            <!-- Col 1: STEREO VECTORSCOPE / RADAR & PHASE -->
+            <Border Grid.Column="2" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -835,9 +843,12 @@
                         <RowDefinition Height="24"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,5">
-                        <TextBlock Text="STEREO VECTORSCOPE" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1"/>
-                        <TextBlock Text="M/S PHOSPHOR" FontSize="9" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <Grid Grid.Row="0" Margin="0,0,0,4">
+                        <TextBlock Text="STEREO" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Name="VecModeLissButton" Content="VECT" Padding="5,1" FontSize="8.5" Margin="0,0,3,0" Background="#0E7490" Foreground="#FFFFFF"/>
+                            <Button Name="VecModeRadarButton" Content="RADAR" Padding="5,1" FontSize="8.5" Background="#1E293B" Foreground="#CBD5E1"/>
+                        </StackPanel>
                     </Grid>
 
                     <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
@@ -856,7 +867,7 @@
                             <RowDefinition Height="12"/>
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0">
-                            <TextBlock Text="PHASE CORRELATION" FontSize="8" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
+                            <TextBlock Text="PHASE" FontSize="8" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
                             <TextBlock Name="PhaseCorrelationText" Text="0.00" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Foreground="#22D3EE" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                         </Grid>
                         <Grid Grid.Row="1">
@@ -880,8 +891,45 @@
                 </Grid>
             </Border>
 
-            <!-- Col 2: LOUDNESS & HEADROOM (BS.1770) -->
-            <Border Grid.Column="4" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,7">
+            <!-- Col 2: OSZILLOSKOP / WASSERFALL + 60s LUFS & DYNAMIK TRACE -->
+            <Border Grid.Column="4" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="38"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,4">
+                        <TextBlock Text="OSZILLOSKOP" FontSize="10" FontWeight="Bold" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Name="CrestFactorText" Text="CREST 0.0dB" FontSize="8.5" FontWeight="Bold" FontFamily="Consolas" Foreground="#A78BFA" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <Button Name="ScopeModeOscButton" Content="OSZI" Padding="5,1" FontSize="8.5" Margin="0,0,3,0" Background="#0E7490" Foreground="#FFFFFF"/>
+                            <Button Name="ScopeModeSpecButton" Content="SPEC" Padding="5,1" FontSize="8.5" Background="#1E293B" Foreground="#CBD5E1"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                        <Grid>
+                            <Image Name="ScopeImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            <TextBlock Name="ScopeLegendText" Text="L/R ZERO-SYNC" FontSize="7.5" FontFamily="Consolas" Foreground="#475569" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,5,0" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="2" Margin="0,4,0,2">
+                        <TextBlock Text="60s LUFS &amp; CREST" FontSize="8" FontWeight="Bold" Foreground="#64748B"/>
+                        <TextBlock Text="-9 / -14 TARGET" FontSize="7.5" FontFamily="Consolas" Foreground="#10B981" HorizontalAlignment="Right"/>
+                    </Grid>
+
+                    <Border Grid.Row="3" Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                        <Image Name="LoudnessHistoryImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Col 3: LOUDNESS & HEADROOM (BS.1770) -->
+            <Border Grid.Column="6" Background="#111622" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="9,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -896,7 +944,7 @@
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="116"/>
+                            <ColumnDefinition Width="98"/>
                         </Grid.ColumnDefinitions>
 
                         <!-- Left: Tabular Monospace LUFS + Compact Peak Readouts -->

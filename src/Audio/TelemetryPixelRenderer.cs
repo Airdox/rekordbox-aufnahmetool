@@ -31,8 +31,16 @@ namespace DjStudio.Core.Audio
 
         private const int PowLutSize = 2048;
         private static readonly float[] Pow072Lut = BuildPow072Lut();
+        private static readonly int[] SpectrogramLut = BuildSpectrogramLut();
         private static readonly float Off6Norm = MathF.Pow(0.5f, 0.72f);
         private static readonly float Off12Norm = MathF.Pow(0.25f, 0.72f);
+
+        private enum WaveformVisualMode
+        {
+            ThreeBandRgb,
+            SplitLeftRight,
+            DynamicsCrest
+        }
 
         private static readonly byte[] Spec32R;
         private static readonly byte[] Spec32G;
@@ -74,6 +82,47 @@ namespace DjStudio.Core.Audio
             }
         }
 
+        private static int[] BuildSpectrogramLut()
+        {
+            // 256-step cyber-thermal palette: #0B0F17 -> Indigo -> Cyan -> Emerald -> Amber -> Bright Gold
+            var lut = new int[256];
+            for (int i = 0; i < 256; i++)
+            {
+                float t = i / 255f;
+                byte r, g, b;
+                if (t < 0.22f)
+                {
+                    float u = t / 0.22f;
+                    r = (byte)(11 + u * (38 - 11));
+                    g = (byte)(15 + u * (28 - 15));
+                    b = (byte)(23 + u * (96 - 23));
+                }
+                else if (t < 0.50f)
+                {
+                    float u = (t - 0.22f) / 0.28f;
+                    r = (byte)(38 + u * (14 - 38));
+                    g = (byte)(28 + u * (165 - 28));
+                    b = (byte)(96 + u * (215 - 96));
+                }
+                else if (t < 0.75f)
+                {
+                    float u = (t - 0.50f) / 0.25f;
+                    r = (byte)(14 + u * (16 - 14));
+                    g = (byte)(165 + u * (217 - 165));
+                    b = (byte)(215 + u * (140 - 215));
+                }
+                else
+                {
+                    float u = (t - 0.75f) / 0.25f;
+                    r = (byte)(16 + u * (253 - 16));
+                    g = (byte)(217 + u * (224 - 217));
+                    b = (byte)(140 + u * (95 - 140));
+                }
+                lut[i] = PackBgra(r, g, b);
+            }
+            return lut;
+        }
+
         private static float[] BuildPow072Lut()
         {
             var lut = new float[PowLutSize + 1];
@@ -111,6 +160,49 @@ namespace DjStudio.Core.Audio
             int[] pixels,
             int width,
             int height)
+        {
+            RenderWaveformCore(buckets, totalSlices, windowSeconds, totalDurationSeconds, trackMarkerSeconds,
+                pixels, width, height, WaveformVisualMode.ThreeBandRgb);
+        }
+
+        public static void RenderWaveformSplitLR(
+            WaveformBucket[] buckets,
+            int totalSlices,
+            double windowSeconds,
+            double totalDurationSeconds,
+            double[] trackMarkerSeconds,
+            int[] pixels,
+            int width,
+            int height)
+        {
+            RenderWaveformCore(buckets, totalSlices, windowSeconds, totalDurationSeconds, trackMarkerSeconds,
+                pixels, width, height, WaveformVisualMode.SplitLeftRight);
+        }
+
+        public static void RenderWaveformDynamics(
+            WaveformBucket[] buckets,
+            int totalSlices,
+            double windowSeconds,
+            double totalDurationSeconds,
+            double[] trackMarkerSeconds,
+            int[] pixels,
+            int width,
+            int height)
+        {
+            RenderWaveformCore(buckets, totalSlices, windowSeconds, totalDurationSeconds, trackMarkerSeconds,
+                pixels, width, height, WaveformVisualMode.DynamicsCrest);
+        }
+
+        private static void RenderWaveformCore(
+            WaveformBucket[] buckets,
+            int totalSlices,
+            double windowSeconds,
+            double totalDurationSeconds,
+            double[] trackMarkerSeconds,
+            int[] pixels,
+            int width,
+            int height,
+            WaveformVisualMode mode)
         {
             if (pixels == null || width <= 0 || height <= 0 || pixels.Length < width * height) return;
 
@@ -155,7 +247,7 @@ namespace DjStudio.Core.Audio
                 }
             }
 
-            // 3-band waveform columns + Limiter GR ceiling ribbon
+            // Waveform columns + Limiter GR ceiling ribbon
             int prevGrY = -1;
             float maxRibbonDepth = Math.Max(4f, height * 0.28f);
             int bucketCount = buckets != null ? buckets.Length : 0;
@@ -168,80 +260,107 @@ namespace DjStudio.Core.Audio
                     if (bIdx >= bucketCount) bIdx = bucketCount - 1;
                     WaveformBucket b = buckets[bIdx];
 
-                    // 3-band energy color blending: Low (crimson/orange), Mid (emerald/teal), High (sky/violet)
-                    float wLow = b.LowEnergy * 1.15f;
-                    float wMid = b.MidEnergy * 1.30f;
-                    float wHigh = b.HighEnergy * 1.60f;
-                    float wSum = wLow + wMid + wHigh;
-
-                    float baseR, baseG, baseB;
-                    if (wSum > 1e-5f)
+                    if (mode == WaveformVisualMode.SplitLeftRight)
                     {
-                        float inv = 1f / wSum;
-                        float nl = wLow * inv;
-                        float nm = wMid * inv;
-                        float nh = wHigh * inv;
-                        baseR = nl * 255f + nm * 16f + nh * 120f;
-                        baseG = nl * 72f + nm * 232f + nh * 168f;
-                        baseB = nl * 82f + nm * 184f + nh * 255f;
+                        float ampL = Math.Clamp(Math.Max(Math.Abs(b.MinL), Math.Abs(b.MaxL)), 0f, 1f);
+                        float ampR = Math.Clamp(Math.Max(Math.Abs(b.MinR), Math.Abs(b.MaxR)), 0f, 1f);
+                        float rmsL = Math.Clamp(b.RmsL, 0f, ampL);
+                        float rmsR = Math.Clamp(b.RmsR, 0f, ampR);
+
+                        int hL = (int)Math.Round(FastPow072(ampL) * maxHalf);
+                        int rL = (int)Math.Round(FastPow072(rmsL) * maxHalf);
+                        int hR = (int)Math.Round(FastPow072(ampR) * maxHalf);
+                        int rR = (int)Math.Round(FastPow072(rmsR) * maxHalf);
+
+                        int outerL = b.HasClipped ? ClipTipColor : PackBgra(14, 116, 144);
+                        int innerL = b.HasClipped ? ClipTipColor : PackBgra(34, 211, 238);
+                        int yLTop = Math.Clamp(yCenter - hL, 0, yCenter);
+                        int yLRms = Math.Clamp(yCenter - rL, 0, yCenter);
+                        for (int y = yLTop; y < yLRms; y++) pixels[y * width + x] = outerL;
+                        for (int y = yLRms; y < yCenter; y++) pixels[y * width + x] = innerL;
+
+                        int outerR = b.HasClipped ? ClipTipColor : PackBgra(6, 95, 70);
+                        int innerR = b.HasClipped ? ClipTipColor : PackBgra(16, 217, 168);
+                        int yRBot = Math.Clamp(yCenter + hR, yCenter, height - 1);
+                        int yRRms = Math.Clamp(yCenter + rR, yCenter, height - 1);
+                        for (int y = yCenter + 1; y <= yRRms; y++) pixels[y * width + x] = innerR;
+                        for (int y = yRRms + 1; y <= yRBot; y++) pixels[y * width + x] = outerR;
                     }
                     else
                     {
-                        baseR = 20f;
-                        baseG = 184f;
-                        baseB = 166f;
-                    }
-
-                    if (b.HasClipped)
-                    {
-                        baseR = 255f;
-                        baseG = 46f;
-                        baseB = 76f;
-                    }
-
-                    float peakAmp = Math.Max(Math.Max(Math.Abs(b.MinL), Math.Abs(b.MaxL)),
-                                             Math.Max(Math.Abs(b.MinR), Math.Abs(b.MaxR)));
-                    if (peakAmp > 1f) peakAmp = 1f;
-                    float rmsAmp = Math.Clamp(Math.Max(b.RmsL, b.RmsR), 0f, peakAmp);
-
-                    float peakH = FastPow072(peakAmp) * maxHalf;
-                    float rmsH = FastPow072(rmsAmp) * maxHalf;
-
-                    if (peakH >= 0.5f)
-                    {
-                        int yPTop = Math.Clamp((int)Math.Floor(cy - peakH), 0, height - 1);
-                        int yPBot = Math.Clamp((int)Math.Ceiling(cy + peakH), 0, height - 1);
-                        int yRTop = Math.Clamp((int)Math.Floor(cy - rmsH), 0, height - 1);
-                        int yRBot = Math.Clamp((int)Math.Ceiling(cy + rmsH), 0, height - 1);
-
-                        int outerColor = PackBgra(
-                            ClampByte(baseR * 0.68f),
-                            ClampByte(baseG * 0.68f),
-                            ClampByte(baseB * 0.68f));
-
-                        int innerColor = PackBgra(
-                            ClampByte(baseR + 28f),
-                            ClampByte(baseG + 28f),
-                            ClampByte(baseB + 28f));
-
-                        for (int y = yPTop; y < yRTop; y++)
+                        float baseR, baseG, baseB;
+                        if (mode == WaveformVisualMode.DynamicsCrest)
                         {
-                            pixels[y * width + x] = outerColor;
+                            // Violet/amber peak crest halo over bright cyan-teal RMS core
+                            baseR = 139f; baseG = 92f; baseB = 246f;
                         }
-                        int rmsEnd = Math.Min(yPBot, yRBot);
-                        for (int y = Math.Max(yPTop, yRTop); y <= rmsEnd; y++)
+                        else
                         {
-                            pixels[y * width + x] = innerColor;
-                        }
-                        for (int y = rmsEnd + 1; y <= yPBot; y++)
-                        {
-                            pixels[y * width + x] = outerColor;
+                            // 3-band energy color blending: Low (crimson/orange), Mid (emerald/teal), High (sky/violet)
+                            float wLow = b.LowEnergy * 1.15f;
+                            float wMid = b.MidEnergy * 1.30f;
+                            float wHigh = b.HighEnergy * 1.60f;
+                            float wSum = wLow + wMid + wHigh;
+
+                            if (wSum > 1e-5f)
+                            {
+                                float inv = 1f / wSum;
+                                float nl = wLow * inv;
+                                float nm = wMid * inv;
+                                float nh = wHigh * inv;
+                                baseR = nl * 255f + nm * 16f + nh * 120f;
+                                baseG = nl * 72f + nm * 232f + nh * 168f;
+                                baseB = nl * 82f + nm * 184f + nh * 255f;
+                            }
+                            else
+                            {
+                                baseR = 20f; baseG = 184f; baseB = 166f;
+                            }
                         }
 
                         if (b.HasClipped)
                         {
-                            pixels[yPTop * width + x] = ClipTipColor;
-                            pixels[yPBot * width + x] = ClipTipColor;
+                            baseR = 255f; baseG = 46f; baseB = 76f;
+                        }
+
+                        float peakAmp = Math.Max(Math.Max(Math.Abs(b.MinL), Math.Abs(b.MaxL)),
+                                                 Math.Max(Math.Abs(b.MinR), Math.Abs(b.MaxR)));
+                        if (mode == WaveformVisualMode.DynamicsCrest)
+                        {
+                            peakAmp = Math.Max(peakAmp, Math.Max(b.PeakL, b.PeakR));
+                        }
+                        if (peakAmp > 1f) peakAmp = 1f;
+                        float rmsAmp = Math.Clamp(Math.Max(b.RmsL, b.RmsR), 0f, peakAmp);
+
+                        float peakH = FastPow072(peakAmp) * maxHalf;
+                        float rmsH = FastPow072(rmsAmp) * maxHalf;
+
+                        if (peakH >= 0.5f)
+                        {
+                            int yPTop = Math.Clamp((int)Math.Floor(cy - peakH), 0, height - 1);
+                            int yPBot = Math.Clamp((int)Math.Ceiling(cy + peakH), 0, height - 1);
+                            int yRTop = Math.Clamp((int)Math.Floor(cy - rmsH), 0, height - 1);
+                            int yRBot = Math.Clamp((int)Math.Ceiling(cy + rmsH), 0, height - 1);
+
+                            int outerColor = PackBgra(
+                                ClampByte(baseR * 0.68f),
+                                ClampByte(baseG * 0.68f),
+                                ClampByte(baseB * 0.68f));
+
+                            int innerColor = mode == WaveformVisualMode.DynamicsCrest && !b.HasClipped
+                                ? PackBgra(34, 211, 238)
+                                : PackBgra(ClampByte(baseR + 28f), ClampByte(baseG + 28f), ClampByte(baseB + 28f));
+
+                            for (int y = yPTop; y < yRTop; y++) pixels[y * width + x] = outerColor;
+                            int rmsEnd = Math.Min(yPBot, yRBot);
+                            for (int y = Math.Max(yPTop, yRTop); y <= rmsEnd; y++) pixels[y * width + x] = innerColor;
+                            for (int y = rmsEnd + 1; y <= yPBot; y++) pixels[y * width + x] = outerColor;
+
+                            if (b.HasClipped)
+                            {
+                                pixels[yPTop * width + x] = ClipTipColor;
+                                pixels[yPBot * width + x] = ClipTipColor;
+                            }
                         }
                     }
 
@@ -774,28 +893,8 @@ namespace DjStudio.Core.Audio
         private static void DrawAdditiveLine(int[] pixels, int width, int height,
             int x0, int y0, int x1, int y1, float intensity)
         {
-            int dx = Math.Abs(x1 - x0);
-            int dy = Math.Abs(y1 - y0);
-            int sx = x0 < x1 ? 1 : -1;
-            int sy = y0 < y1 ? 1 : -1;
-            int err = dx - dy;
-
-            int addR = (int)(18 * intensity);
-            int addG = (int)(120 * intensity);
-            int addB = (int)(110 * intensity);
-
-            int maxSteps = dx + dy + 1;
-            for (int step = 0; step < maxSteps; step++)
-            {
-                if (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height)
-                {
-                    AddClampedPixel(pixels, y0 * width + x0, addR, addG, addB);
-                }
-                if (x0 == x1 && y0 == y1) break;
-                int e2 = 2 * err;
-                if (e2 > -dy) { err -= dy; x0 += sx; }
-                if (e2 < dx) { err += dx; y0 += sy; }
-            }
+            DrawAdditiveColoredLine(pixels, width, height, x0, y0, x1, y1,
+                (byte)(18 * intensity), (byte)(120 * intensity), (byte)(110 * intensity));
         }
 
         private static void SplatPhosphor(int[] pixels, int width, int height, int cx, int cy, float intensity)
@@ -813,6 +912,267 @@ namespace DjStudio.Core.Audio
             if (cx + 1 < width) AddClampedPixel(pixels, cy * width + (cx + 1), haloR, haloG, haloB);
             if (cy > 0) AddClampedPixel(pixels, (cy - 1) * width + cx, haloR, haloG, haloB);
             if (cy + 1 < height) AddClampedPixel(pixels, (cy + 1) * width + cx, haloR, haloG, haloB);
+        }
+
+        public static void RenderSpectrogram(
+            float[] historyFlatDb,
+            int totalColumns,
+            int headColumn,
+            int filledColumns,
+            int bandCount,
+            int[] pixels,
+            int width,
+            int height)
+        {
+            if (pixels == null || width <= 0 || height <= 0 || pixels.Length < width * height) return;
+
+            Array.Fill(pixels, BgColor, 0, width * height);
+            if (historyFlatDb == null || totalColumns <= 0 || bandCount <= 0 || filledColumns <= 0)
+            {
+                DrawHLine(pixels, width, height, height >> 1, GridCenterColor);
+                return;
+            }
+
+            int emptyW = Math.Max(0, width - (int)Math.Round((filledColumns / (double)totalColumns) * width));
+            int oldestCol = (headColumn - filledColumns + totalColumns) % totalColumns;
+
+            for (int x = emptyW; x < width; x++)
+            {
+                float u = (x - emptyW) / (float)Math.Max(1, width - emptyW);
+                int relCol = Math.Clamp((int)(u * filledColumns), 0, filledColumns - 1);
+                int ringCol = (oldestCol + relCol) % totalColumns;
+                int colBase = ringCol * bandCount;
+
+                for (int y = 0; y < height; y++)
+                {
+                    float freqNorm = 1f - (y / (float)Math.Max(1, height - 1));
+                    float bandPos = freqNorm * (bandCount - 1);
+                    int b0 = (int)bandPos;
+                    int b1 = Math.Min(bandCount - 1, b0 + 1);
+                    float frac = bandPos - b0;
+
+                    float db = historyFlatDb[colBase + b0] * (1f - frac) + historyFlatDb[colBase + b1] * frac;
+                    float level = Math.Clamp((db + 60f) / 60f, 0f, 1f);
+                    int lutIdx = Math.Clamp((int)(level * 255f), 0, 255);
+                    pixels[y * width + x] = SpectrogramLut[lutIdx];
+                }
+            }
+
+            // Subtle frequency octave guide lines (25%, 50%, 75%)
+            for (int i = 1; i < 4; i++)
+            {
+                int gy = (height * i) >> 2;
+                int row = gy * width;
+                for (int x = 0; x < width; x += 2)
+                {
+                    pixels[row + x] = AlphaBlend(pixels[row + x], 148, 163, 184, 0.25f);
+                }
+            }
+        }
+
+        public static void RenderOscilloscope(
+            float[] scopeL,
+            float[] scopeR,
+            int count,
+            int[] pixels,
+            int width,
+            int height)
+        {
+            if (pixels == null || width <= 0 || height <= 0 || pixels.Length < width * height) return;
+
+            Array.Fill(pixels, BgColor, 0, width * height);
+
+            int cy = height >> 1;
+            int quarter = Math.Max(1, height >> 2);
+            DrawHLine(pixels, width, height, Math.Max(0, cy - quarter), GridColor);
+            DrawHLine(pixels, width, height, Math.Min(height - 1, cy + quarter), GridColor);
+            DrawHLine(pixels, width, height, cy, GridCenterColor);
+            for (int i = 1; i < 8; i++)
+            {
+                int gx = (width * i) >> 3;
+                if (gx > 0 && gx < width - 1) DrawVLine(pixels, width, height, gx, 0, height - 1, GridColor);
+            }
+
+            if (scopeL == null || scopeR == null || count <= 1) return;
+            int n = Math.Min(count, Math.Min(scopeL.Length, scopeR.Length));
+            if (n <= 1) return;
+
+            float scaleY = Math.Max(4f, height * 0.44f);
+            float scaleX = (width - 1) / (float)(n - 1);
+
+            int prevX = 0;
+            int prevYL = Math.Clamp((int)Math.Round(cy - Math.Clamp(scopeL[0], -1f, 1f) * scaleY), 0, height - 1);
+            int prevYR = Math.Clamp((int)Math.Round(cy - Math.Clamp(scopeR[0], -1f, 1f) * scaleY), 0, height - 1);
+
+            for (int i = 1; i < n; i++)
+            {
+                int x = Math.Clamp((int)Math.Round(i * scaleX), 0, width - 1);
+                int yL = Math.Clamp((int)Math.Round(cy - Math.Clamp(scopeL[i], -1f, 1f) * scaleY), 0, height - 1);
+                int yR = Math.Clamp((int)Math.Round(cy - Math.Clamp(scopeR[i], -1f, 1f) * scaleY), 0, height - 1);
+
+                DrawAdditiveColoredLine(pixels, width, height, prevX, prevYR, x, yR, 14, 185, 130);
+                DrawAdditiveColoredLine(pixels, width, height, prevX, prevYL, x, yL, 34, 211, 238);
+
+                prevX = x;
+                prevYL = yL;
+                prevYR = yR;
+            }
+        }
+
+        public static void RenderStereoGoniometer(
+            float[] panBins,
+            int binCount,
+            int[] pixels,
+            int width,
+            int height)
+        {
+            if (pixels == null || width <= 0 || height <= 0 || pixels.Length < width * height) return;
+
+            Array.Fill(pixels, BgColor, 0, width * height);
+
+            float cx = (width - 1) * 0.5f;
+            float cy = height * 0.88f;
+            float radius = Math.Max(10f, Math.Min(width * 0.45f, height * 0.78f));
+
+            // Half-circle radar arcs (50% and 100%)
+            for (int ring = 1; ring <= 2; ring++)
+            {
+                float r = radius * (ring * 0.5f);
+                int steps = Math.Max(36, (int)Math.Ceiling(Math.PI * r));
+                for (int i = 0; i <= steps; i++)
+                {
+                    double ang = Math.PI + (Math.PI * i) / steps; // -180 .. 0 deg (top semicircle)
+                    int px = (int)Math.Round(cx + r * Math.Cos(ang));
+                    int py = (int)Math.Round(cy + r * Math.Sin(ang));
+                    if (px >= 0 && px < width && py >= 0 && py < height)
+                    {
+                        BlendMaxPixel(pixels, py * width + px, 28, 40, 60);
+                    }
+                }
+            }
+
+            // Center + +/-45 deg radial guide lines
+            for (int deg = -90; deg <= 90; deg += 45)
+            {
+                double rad = (deg - 90) * (Math.PI / 180.0);
+                int ex = Math.Clamp((int)Math.Round(cx + radius * Math.Cos(rad)), 0, width - 1);
+                int ey = Math.Clamp((int)Math.Round(cy + radius * Math.Sin(rad)), 0, height - 1);
+                DrawAdditiveColoredLine(pixels, width, height, (int)Math.Round(cx), (int)Math.Round(cy), ex, ey, 24, 34, 52);
+            }
+
+            if (panBins == null || binCount <= 0) return;
+            int n = Math.Min(binCount, panBins.Length);
+            int cxInt = Math.Clamp((int)Math.Round(cx), 0, width - 1);
+            int cyInt = Math.Clamp((int)Math.Round(cy), 0, height - 1);
+
+            for (int b = 0; b < n; b++)
+            {
+                float mag = Math.Clamp(panBins[b], 0f, 1f);
+                if (mag < 0.02f) continue;
+
+                float pan = n > 1 ? ((b / (float)(n - 1)) * 2f - 1f) : 0f; // -1 L .. +1 R
+                double rad = (pan * 68.0 - 90.0) * (Math.PI / 180.0);
+                float len = Math.Max(4f, mag * radius);
+                int ex = Math.Clamp((int)Math.Round(cx + len * Math.Cos(rad)), 0, width - 1);
+                int ey = Math.Clamp((int)Math.Round(cy + len * Math.Sin(rad)), 0, height - 1);
+
+                byte cR = (byte)(Math.Abs(pan) > 0.55f ? 139 : 24);
+                byte cG = (byte)(185 + 50 * (1f - Math.Abs(pan)));
+                byte cB = (byte)(210 + 40 * mag);
+                DrawAdditiveColoredLine(pixels, width, height, cxInt, cyInt, ex, ey, cR, cG, cB);
+                SplatPhosphor(pixels, width, height, ex, ey, 0.55f + 0.45f * mag);
+            }
+        }
+
+        public static void RenderLoudnessHistory(
+            float[] shortTermLufsHist,
+            float[] crestHistDb,
+            int headIndex,
+            int filledCount,
+            int[] pixels,
+            int width,
+            int height)
+        {
+            if (pixels == null || width <= 0 || height <= 0 || pixels.Length < width * height) return;
+
+            Array.Fill(pixels, BgColor, 0, width * height);
+
+            // Range: -36 LUFS (bottom) .. -3 LUFS (top)
+            const float minLufs = -36f;
+            const float maxLufs = -3f;
+            int yMinus14 = Math.Clamp((int)Math.Round((1f - (-14f - minLufs) / (maxLufs - minLufs)) * (height - 1)), 0, height - 1);
+            int yMinus9  = Math.Clamp((int)Math.Round((1f - (-9f - minLufs) / (maxLufs - minLufs)) * (height - 1)), 0, height - 1);
+
+            for (int x = 0; x < width; x += 3)
+            {
+                pixels[yMinus14 * width + x] = PackBgra(16, 125, 90);
+                pixels[yMinus9 * width + x]  = PackBgra(160, 105, 16);
+            }
+
+            if (shortTermLufsHist == null || filledCount <= 1) return;
+            int total = shortTermLufsHist.Length;
+            int oldest = (headIndex - filledCount + total) % total;
+            int emptyW = Math.Max(0, width - (int)Math.Round((filledCount / (double)total) * width));
+
+            int prevY = -1;
+            int prevCy = -1;
+            for (int x = emptyW; x < width; x++)
+            {
+                float u = (x - emptyW) / (float)Math.Max(1, width - emptyW);
+                int idx = (oldest + Math.Clamp((int)(u * filledCount), 0, filledCount - 1)) % total;
+
+                float lufs = Math.Clamp(shortTermLufsHist[idx], minLufs, maxLufs);
+                int ly = Math.Clamp((int)Math.Round((1f - (lufs - minLufs) / (maxLufs - minLufs)) * (height - 1)), 0, height - 1);
+
+                for (int y = ly + 1; y < height; y++)
+                {
+                    pixels[y * width + x] = AlphaBlend(pixels[y * width + x], 34, 211, 238, 0.22f);
+                }
+
+                int segMin = prevY >= 0 ? Math.Min(prevY, ly) : ly;
+                int segMax = prevY >= 0 ? Math.Max(prevY, ly) : ly;
+                for (int y = segMin; y <= segMax; y++)
+                {
+                    pixels[y * width + x] = PinHeadColor;
+                }
+                prevY = ly;
+
+                if (crestHistDb != null && crestHistDb.Length == total)
+                {
+                    float crestNorm = Math.Clamp(crestHistDb[idx] / 20f, 0f, 1f);
+                    int cy = Math.Clamp((int)Math.Round((1f - crestNorm) * (height - 1)), 0, height - 1);
+                    int cMin = prevCy >= 0 ? Math.Min(prevCy, cy) : cy;
+                    int cMax = prevCy >= 0 ? Math.Max(prevCy, cy) : cy;
+                    for (int y = cMin; y <= cMax; y++)
+                    {
+                        pixels[y * width + x] = AlphaBlend(pixels[y * width + x], 167, 139, 250, 0.85f);
+                    }
+                    prevCy = cy;
+                }
+            }
+        }
+
+        private static void DrawAdditiveColoredLine(int[] pixels, int width, int height,
+            int x0, int y0, int x1, int y1, byte addR, byte addG, byte addB)
+        {
+            int dx = Math.Abs(x1 - x0);
+            int dy = Math.Abs(y1 - y0);
+            int sx = x0 < x1 ? 1 : -1;
+            int sy = y0 < y1 ? 1 : -1;
+            int err = dx - dy;
+
+            int maxSteps = dx + dy + 1;
+            for (int step = 0; step < maxSteps; step++)
+            {
+                if (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height)
+                {
+                    AddClampedPixel(pixels, y0 * width + x0, addR, addG, addB);
+                }
+                if (x0 == x1 && y0 == y1) break;
+                int e2 = 2 * err;
+                if (e2 > -dy) { err -= dy; x0 += sx; }
+                if (e2 < dx) { err += dx; y0 += sy; }
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
