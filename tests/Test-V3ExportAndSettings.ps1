@@ -21,6 +21,7 @@ $expectedMetaControls = @(
     "TitleTextBox", "ArtistTextBox", "AlbumTextBox", "GenreTextBox",
     "YearTextBox", "DateTextBox", "CommentTextBox", "FilenameTextBox",
     "DialogFormatComboBox", "OutputDirTextBox", "BrowseFolderButton",
+    "DialogLoudnessOptCheckBox", "DialogTargetLufsComboBox", "DialogMaxBoostComboBox",
     "SummaryTextBlock", "SaveButton", "CancelButton"
 )
 

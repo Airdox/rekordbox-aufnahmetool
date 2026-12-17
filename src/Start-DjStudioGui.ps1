@@ -256,16 +256,19 @@ function Add-RecordingHistoryEntry {
 function Load-AppSettings {
     $fallbackDir = [System.IO.Path]::GetFullPath($OutputDirectory, $PWD.ProviderPath)
     $settings = [PSCustomObject]@{
-        OutputDirectory    = $fallbackDir
-        DefaultFormat      = "mp3_320"
-        DefaultArtist      = "DJ"
-        DefaultGenre       = "Electronic"
-        DefaultAlbum       = "Live Mixes"
-        MuteOutput         = $false
-        LimiterEnabled     = $true
-        LimiterCeilingDbfs = -1.0
-        DefaultZoomSeconds = 60.0
-        UiPreset           = "ClubConsole"
+        OutputDirectory            = $fallbackDir
+        DefaultFormat              = "mp3_320"
+        DefaultArtist              = "DJ"
+        DefaultGenre               = "Electronic"
+        DefaultAlbum               = "Live Mixes"
+        MuteOutput                 = $false
+        LimiterEnabled             = $true
+        LimiterCeilingDbfs         = -1.0
+        DefaultZoomSeconds         = 60.0
+        UiPreset                   = "ClubConsole"
+        EnableLoudnessOptimization = $true
+        TargetLufs                 = -14.0
+        MaxBoostDb                 = 12.0
     }
 
     if (Test-Path $settingsPath) {
@@ -306,6 +309,9 @@ function Load-AppSettings {
             if ($null -ne $json.LimiterCeilingDbfs) { $settings.LimiterCeilingDbfs = [double]$json.LimiterCeilingDbfs }
             if ($null -ne $json.DefaultZoomSeconds) { $settings.DefaultZoomSeconds = [double]$json.DefaultZoomSeconds }
             if ($json.UiPreset) { $settings.UiPreset = [string]$json.UiPreset }
+            if ($null -ne $json.EnableLoudnessOptimization) { $settings.EnableLoudnessOptimization = [bool]$json.EnableLoudnessOptimization }
+            if ($null -ne $json.TargetLufs) { $settings.TargetLufs = [double]$json.TargetLufs }
+            if ($null -ne $json.MaxBoostDb) { $settings.MaxBoostDb = [double]$json.MaxBoostDb }
         }
         catch {
             # Ignore load exceptions and proceed with defaults
@@ -718,7 +724,13 @@ function Show-RecordingResult {
 
     if ($result.Succeeded) {
         $finalAudioName = [System.IO.Path]::GetFileName($result.FinalAudioPath)
-        $statusMsgText.Text = "✔ Fertig! Gespeichert: $finalAudioName"
+        $gainSummary = ''
+        if ($result.LoudnessOptimized -and [Math]::Abs($result.AppliedGainDb) -ge 0.15) {
+            $sign = if ($result.AppliedGainDb -ge 0) { '+' } else { '' }
+            $gainStr = $result.AppliedGainDb.ToString('F1', [System.Globalization.CultureInfo]::InvariantCulture)
+            $gainSummary = " (Pegel: $sign$gainStr dB · $($result.LoudnessOptimizationMode))"
+        }
+        $statusMsgText.Text = "✔ Fertig! Gespeichert: $finalAudioName$gainSummary"
         if ($statusDot) { $statusDot.Fill = $script:brushStatusReady }
         $audibilityText.Text = 'FERTIG'
         $audibilityText.Foreground = $script:brushStatusReady
@@ -792,6 +804,9 @@ function Show-MetadataExportDialog {
     $commentBox = $dialog.FindName("CommentTextBox")
     $filenameBox = $dialog.FindName("FilenameTextBox")
     $dialogFormatCombo = $dialog.FindName("DialogFormatComboBox")
+    $loudOptBox = $dialog.FindName("DialogLoudnessOptCheckBox")
+    $targetLufsCombo = $dialog.FindName("DialogTargetLufsComboBox")
+    $maxBoostCombo = $dialog.FindName("DialogMaxBoostComboBox")
     $outputDirBox = $dialog.FindName("OutputDirTextBox")
     $browseFolderBtn = $dialog.FindName("BrowseFolderButton")
     $summaryText = $dialog.FindName("SummaryTextBlock")
@@ -840,6 +855,34 @@ function Show-MetadataExportDialog {
         }
     }
 
+    # Populate Two-Pass Loudness Optimization controls from settings
+    if ($loudOptBox) { $loudOptBox.IsChecked = [bool]$script:appSettings.EnableLoudnessOptimization }
+    $dlgLufsStr = ([double]$script:appSettings.TargetLufs).ToString('F1', [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($targetLufsCombo) {
+        foreach ($item in $targetLufsCombo.Items) {
+            if ($item.Tag -eq $dlgLufsStr) { $targetLufsCombo.SelectedItem = $item; break }
+        }
+    }
+    $dlgBoostStr = ([double]$script:appSettings.MaxBoostDb).ToString('F1', [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($maxBoostCombo) {
+        foreach ($item in $maxBoostCombo.Items) {
+            if ($item.Tag -eq $dlgBoostStr) { $maxBoostCombo.SelectedItem = $item; break }
+        }
+    }
+    if ($loudOptBox) {
+        $isDlgLoudOn = [bool]$loudOptBox.IsChecked
+        if ($targetLufsCombo) { $targetLufsCombo.IsEnabled = $isDlgLoudOn }
+        if ($maxBoostCombo)   { $maxBoostCombo.IsEnabled = $isDlgLoudOn }
+        $loudOptBox.Add_Checked({
+            if ($targetLufsCombo) { $targetLufsCombo.IsEnabled = $true }
+            if ($maxBoostCombo)   { $maxBoostCombo.IsEnabled = $true }
+        })
+        $loudOptBox.Add_Unchecked({
+            if ($targetLufsCombo) { $targetLufsCombo.IsEnabled = $false }
+            if ($maxBoostCombo)   { $maxBoostCombo.IsEnabled = $false }
+        })
+    }
+
     $summaryText.Text = "Dauer: $([TimeSpan]::FromSeconds($finalized.DurationSeconds).ToString('hh\:mm\:ss')) · $($finalized.ConfirmedTracks.Count) Tracks erkannt · Temporäre WAV gesichert"
 
     $browseFolderBtn.Add_Click({
@@ -873,6 +916,10 @@ function Show-MetadataExportDialog {
             try { New-Item -ItemType Directory -Path $targetDir -Force | Out-Null } catch { }
         }
 
+        $chosenLoudOpt = if ($loudOptBox) { [bool]$loudOptBox.IsChecked } else { [bool]$script:appSettings.EnableLoudnessOptimization }
+        $chosenTargetLufs = if ($targetLufsCombo -and $targetLufsCombo.SelectedItem) { [double]::Parse([string]$targetLufsCombo.SelectedItem.Tag, [System.Globalization.CultureInfo]::InvariantCulture) } else { [double]$script:appSettings.TargetLufs }
+        $chosenMaxBoost = if ($maxBoostCombo -and $maxBoostCombo.SelectedItem) { [double]::Parse([string]$maxBoostCombo.SelectedItem.Tag, [System.Globalization.CultureInfo]::InvariantCulture) } else { [double]$script:appSettings.MaxBoostDb }
+
         # Update and persist user settings
         $script:chosenOutputDir = $targetDir
         $script:appSettings.OutputDirectory = $targetDir
@@ -880,24 +927,32 @@ function Show-MetadataExportDialog {
         $script:appSettings.DefaultGenre = $genreBox.Text
         $script:appSettings.DefaultAlbum = $albumBox.Text
         $script:appSettings.DefaultFormat = $dialogFormatCombo.SelectedItem.Tag
+        $script:appSettings.EnableLoudnessOptimization = $chosenLoudOpt
+        $script:appSettings.TargetLufs = $chosenTargetLufs
+        $script:appSettings.MaxBoostDb = $chosenMaxBoost
         Save-AppSettings $script:appSettings
         Update-DiskDisplay
 
         $options = New-Object DjStudio.Core.Export.ExportOptions
-        $options.TargetFormat       = $fmt
-        $options.Mp3Bitrate         = $bitrate
-        $options.OutputDirectory    = $targetDir
-        $options.OutputBaseName     = $cleanBaseName
-        $options.PreserveSourceWav  = $false # ONE FINAL AUDIO FILE RULE!
-        $options.CreateSetSubfolder = $true
-        $options.Title             = $titleBox.Text
-        $options.Artist            = $artistBox.Text
-        $options.Album             = $albumBox.Text
-        $options.Genre             = $genreBox.Text
-        $options.Year              = $yearBox.Text
-        $options.Date              = $dateBox.Text
-        $options.Comment           = $commentBox.Text
-        $options.Tracklist         = $finalized.ConfirmedTracks
+        $options.TargetFormat               = $fmt
+        $options.Mp3Bitrate                 = $bitrate
+        $options.OutputDirectory            = $targetDir
+        $options.OutputBaseName             = $cleanBaseName
+        $options.PreserveSourceWav          = $false # ONE FINAL AUDIO FILE RULE!
+        $options.CreateSetSubfolder         = $true
+        $options.Title                      = $titleBox.Text
+        $options.Artist                     = $artistBox.Text
+        $options.Album                      = $albumBox.Text
+        $options.Genre                      = $genreBox.Text
+        $options.Year                       = $yearBox.Text
+        $options.Date                       = $dateBox.Text
+        $options.Comment                    = $commentBox.Text
+        $options.Tracklist                  = $finalized.ConfirmedTracks
+        $options.EnableLoudnessOptimization = $chosenLoudOpt
+        $options.TargetLufs                 = $chosenTargetLufs
+        $options.MaxBoostDb                 = $chosenMaxBoost
+        $options.TruePeakCeilingDbtp        = [Math]::Clamp([double]$session.LimiterCeilingDbfs, -3.0, -0.3)
+        $options.EnableSubBassHighPass      = $true
 
         $script:dialogExportOptions = $options
         $dialog.Close()
@@ -1939,6 +1994,9 @@ function Show-SettingsDialog {
     $cZoom   = $dlg.FindName('SettingsDefaultZoomComboBox')
     $cFmt    = $dlg.FindName('SettingsDefaultFormatComboBox')
     $cMute   = $dlg.FindName('SettingsAutoMuteCheckBox')
+    $cLoudOpt    = $dlg.FindName('SettingsLoudnessOptCheckBox')
+    $cTargetLufs = $dlg.FindName('SettingsTargetLufsComboBox')
+    $cMaxBoost   = $dlg.FindName('SettingsMaxBoostComboBox')
     $hGrid   = $dlg.FindName('SettingsHistoryGrid')
     $hCount  = $dlg.FindName('SettingsHistoryCountText')
     $hEmpty  = $dlg.FindName('SettingsHistoryEmptyText')
@@ -1967,6 +2025,28 @@ function Show-SettingsDialog {
         foreach ($it in $cFmt.Items) { if ($it.Tag -eq $fmtStr) { $cFmt.SelectedItem = $it; break } }
     }
     if ($cMute) { $cMute.IsChecked = [bool]$script:appSettings.MuteOutput }
+    if ($cLoudOpt) { $cLoudOpt.IsChecked = [bool]$script:appSettings.EnableLoudnessOptimization }
+    $lufsStr = ([double]$script:appSettings.TargetLufs).ToString('F1', [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($cTargetLufs) {
+        foreach ($it in $cTargetLufs.Items) { if ($it.Tag -eq $lufsStr) { $cTargetLufs.SelectedItem = $it; break } }
+    }
+    $boostStr = ([double]$script:appSettings.MaxBoostDb).ToString('F1', [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($cMaxBoost) {
+        foreach ($it in $cMaxBoost.Items) { if ($it.Tag -eq $boostStr) { $cMaxBoost.SelectedItem = $it; break } }
+    }
+    if ($cLoudOpt) {
+        $isLoudOn = [bool]$cLoudOpt.IsChecked
+        if ($cTargetLufs) { $cTargetLufs.IsEnabled = $isLoudOn }
+        if ($cMaxBoost)   { $cMaxBoost.IsEnabled = $isLoudOn }
+        $cLoudOpt.Add_Checked({
+            if ($cTargetLufs) { $cTargetLufs.IsEnabled = $true }
+            if ($cMaxBoost)   { $cMaxBoost.IsEnabled = $true }
+        })
+        $cLoudOpt.Add_Unchecked({
+            if ($cTargetLufs) { $cTargetLufs.IsEnabled = $false }
+            if ($cMaxBoost)   { $cMaxBoost.IsEnabled = $false }
+        })
+    }
 
     $updateHistoryButtons = {
         $sel = if ($hGrid) { $hGrid.SelectedItem } else { $null }
@@ -2068,12 +2148,18 @@ function Show-SettingsDialog {
             $chosenZoom = if ($cZoom.SelectedItem) { [double]::Parse([string]$cZoom.SelectedItem.Tag, [System.Globalization.CultureInfo]::InvariantCulture) } else { 60.0 }
             $chosenFmt  = if ($cFmt.SelectedItem)  { [string]$cFmt.SelectedItem.Tag } else { 'mp3_320' }
             $chosenMute = if ($cMute) { [bool]$cMute.IsChecked } else { $false }
+            $chosenLoudOpt    = if ($cLoudOpt) { [bool]$cLoudOpt.IsChecked } else { $true }
+            $chosenTargetLufs = if ($cTargetLufs -and $cTargetLufs.SelectedItem) { [double]::Parse([string]$cTargetLufs.SelectedItem.Tag, [System.Globalization.CultureInfo]::InvariantCulture) } else { -14.0 }
+            $chosenMaxBoost   = if ($cMaxBoost -and $cMaxBoost.SelectedItem) { [double]::Parse([string]$cMaxBoost.SelectedItem.Tag, [System.Globalization.CultureInfo]::InvariantCulture) } else { 12.0 }
 
             $script:appSettings.UiPreset = $chosenPreset
             $script:appSettings.LimiterCeilingDbfs = $chosenCeil
             $script:appSettings.DefaultZoomSeconds = $chosenZoom
             $script:appSettings.DefaultFormat = $chosenFmt
             $script:appSettings.MuteOutput = $chosenMute
+            $script:appSettings.EnableLoudnessOptimization = $chosenLoudOpt
+            $script:appSettings.TargetLufs = $chosenTargetLufs
+            $script:appSettings.MaxBoostDb = $chosenMaxBoost
             Save-AppSettings $script:appSettings
 
             $session.LimiterCeilingDbfs = $chosenCeil

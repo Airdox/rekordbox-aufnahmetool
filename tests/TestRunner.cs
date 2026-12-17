@@ -51,6 +51,8 @@ namespace DjStudio.Tests
             RunTest("Export: No-Overwrite Collision Protection & CSV Tracklist", TestExportPipelineNoOverwriteAndCsv);
             RunTest("Export: Per-Set Subfolder Isolation & GetUniqueFilePath", TestExportPipelineSetSubfolder);
             RunTest("Storage: RecordingHistoryStore Load, Add, Cap, Corrupt Fallback & Clear", TestRecordingHistoryStore);
+            RunTest("Export: LoudnessOptimizer.ComputePlan Linear, Cap, Limiter & Silence", TestLoudnessOptimizerComputePlan);
+            RunTest("Export: Two-Pass Loudness Optimization End-to-End", TestExportPipelineLoudnessOptimizationEndToEnd);
 
             Console.WriteLine("--------------------------------------------------");
             Console.WriteLine($"RESULTS: {passed} passed, {failed} failed. Total: {passed + failed}");
@@ -1772,6 +1774,173 @@ namespace DjStudio.Tests
                 limiter.ProcessBlock(pcm32, 480, pcm32Info);
             }
             Assert(limiter.GainReductionDb >= 0.0, "PCM32 limiter block should complete without errors");
+        }
+
+        private static void TestLoudnessOptimizerComputePlan()
+        {
+            // 1. Quiet signal -> Linear boost without limiter (-12 dBTP + 10 dB = -2 dBTP <= -1.0 dBTP ceiling)
+            var quiet = new LoudnessMeasurement
+            {
+                Succeeded = true,
+                InputIntegratedLufs = -24.0,
+                InputTruePeakDbtp = -12.0,
+                InputLra = 6.0,
+                InputThresholdLufs = -34.0,
+                IsSilenceOrBelowThreshold = false
+            };
+            var quietPlan = LoudnessOptimizer.ComputePlan(
+                quiet,
+                targetLufs: -14.0,
+                truePeakCeilingDbtp: -1.0,
+                maxBoostDb: 12.0,
+                enableHighPass20Hz: true);
+            Assert(quietPlan.ShouldApplyFilter, "Quiet signal should apply filter");
+            Assert(quietPlan.Mode == "Linear", $"Expected Mode 'Linear', got '{quietPlan.Mode}'");
+            Assert(Math.Abs(quietPlan.AppliedGainDb - 10.0) < 0.01, $"Expected AppliedGainDb ~10.0, got {quietPlan.AppliedGainDb}");
+            Assert(!quietPlan.RequiresLimiter, "Quiet signal should not require limiter");
+            Assert(quietPlan.FilterGraph != null && quietPlan.FilterGraph.Contains("highpass=f=20:p=2"),
+                $"FilterGraph should contain highpass=f=20:p=2, got '{quietPlan.FilterGraph}'");
+            Assert(quietPlan.FilterGraph.Contains("volume=10.00dB"),
+                $"FilterGraph should contain volume=10.00dB, got '{quietPlan.FilterGraph}'");
+            Assert(!quietPlan.FilterGraph.Contains("alimiter"),
+                $"FilterGraph should NOT contain alimiter, got '{quietPlan.FilterGraph}'");
+
+            // 2. Too-quiet signal capped by maxBoostDb
+            var tooQuiet = new LoudnessMeasurement
+            {
+                Succeeded = true,
+                InputIntegratedLufs = -35.0,
+                InputTruePeakDbtp = -20.0,
+                InputLra = 5.0,
+                InputThresholdLufs = -45.0,
+                IsSilenceOrBelowThreshold = false
+            };
+            var tooQuietPlan = LoudnessOptimizer.ComputePlan(
+                tooQuiet,
+                targetLufs: -14.0,
+                truePeakCeilingDbtp: -1.0,
+                maxBoostDb: 12.0,
+                enableHighPass20Hz: true);
+            Assert(tooQuietPlan.AppliedGainDb <= 12.0, $"AppliedGainDb must be capped at 12.0, got {tooQuietPlan.AppliedGainDb}");
+            Assert(Math.Abs(tooQuietPlan.AppliedGainDb - 12.0) < 0.01, $"Expected AppliedGainDb == 12.0, got {tooQuietPlan.AppliedGainDb}");
+            Assert(tooQuietPlan.Mode == "Linear", $"Expected Mode 'Linear', got '{tooQuietPlan.Mode}'");
+
+            // 3. High-crest signal -> capped by headroom + maxLimiterGrDb and enables limiter
+            var highCrest = new LoudnessMeasurement
+            {
+                Succeeded = true,
+                InputIntegratedLufs = -22.0,
+                InputTruePeakDbtp = -2.0,
+                InputLra = 9.0,
+                InputThresholdLufs = -32.0,
+                IsSilenceOrBelowThreshold = false
+            };
+            var highCrestPlan = LoudnessOptimizer.ComputePlan(
+                highCrest,
+                targetLufs: -14.0,
+                truePeakCeilingDbtp: -1.0,
+                maxBoostDb: 12.0,
+                enableHighPass20Hz: true,
+                maxLimiterGrDb: 6.0);
+            Assert(highCrestPlan.Mode == "Linear + True-Peak Limiter",
+                $"Expected Mode 'Linear + True-Peak Limiter', got '{highCrestPlan.Mode}'");
+            Assert(highCrestPlan.RequiresLimiter, "High-crest signal should require limiter");
+            Assert(Math.Abs(highCrestPlan.AppliedGainDb - 7.0) < 0.01,
+                $"Expected AppliedGainDb == 7.0 ((-1.0 - (-2.0)) + 6.0), got {highCrestPlan.AppliedGainDb}");
+            Assert(highCrestPlan.FilterGraph != null && highCrestPlan.FilterGraph.Contains("alimiter="),
+                $"FilterGraph should contain alimiter=, got '{highCrestPlan.FilterGraph}'");
+
+            // 4. Silence / below threshold -> skipped with 0 dB gain
+            var belowThreshold = new LoudnessMeasurement
+            {
+                Succeeded = true,
+                InputIntegratedLufs = -62.0,
+                InputTruePeakDbtp = -50.0,
+                IsSilenceOrBelowThreshold = false
+            };
+            var belowPlan = LoudnessOptimizer.ComputePlan(belowThreshold);
+            Assert(belowPlan.Mode == "Skipped (Signal zu leise)",
+                $"Expected 'Skipped (Signal zu leise)' for -62 LUFS, got '{belowPlan.Mode}'");
+            Assert(belowPlan.AppliedGainDb == 0.0, $"Expected AppliedGainDb == 0.0, got {belowPlan.AppliedGainDb}");
+
+            var silenceFlag = new LoudnessMeasurement
+            {
+                Succeeded = true,
+                InputIntegratedLufs = -30.0,
+                InputTruePeakDbtp = -20.0,
+                IsSilenceOrBelowThreshold = true
+            };
+            var silencePlan = LoudnessOptimizer.ComputePlan(silenceFlag);
+            Assert(silencePlan.Mode == "Skipped (Signal zu leise)",
+                $"Expected 'Skipped (Signal zu leise)' when IsSilenceOrBelowThreshold=true, got '{silencePlan.Mode}'");
+            Assert(silencePlan.AppliedGainDb == 0.0, $"Expected AppliedGainDb == 0.0, got {silencePlan.AppliedGainDb}");
+        }
+
+        private static void TestExportPipelineLoudnessOptimizationEndToEnd()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), $"test_loudness_e2e_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(dir);
+            string srcWav = Path.Combine(dir, "quiet_source.wav");
+
+            try
+            {
+                const int sampleRate = 48000;
+                const int totalFrames = 72000; // 1.5s
+                using (var writer = new ResilientWavWriter(srcWav, 2, sampleRate, 16, false))
+                {
+                    byte[] pcm = new byte[totalFrames * 4];
+                    double amp = 0.05 * 32767.0; // ~ -26 dBFS peak, ~ -26.7 to -29 LUFS
+                    for (int i = 0; i < totalFrames; i++)
+                    {
+                        short val = (short)Math.Round(Math.Sin(2.0 * Math.PI * 1000.0 * i / sampleRate) * amp);
+                        byte lo = (byte)(val & 0xFF);
+                        byte hi = (byte)((val >> 8) & 0xFF);
+                        int offset = i * 4;
+                        pcm[offset] = lo;
+                        pcm[offset + 1] = hi;
+                        pcm[offset + 2] = lo;
+                        pcm[offset + 3] = hi;
+                    }
+                    writer.WriteBytes(pcm, 0, pcm.Length);
+                }
+
+                var options = new ExportOptions
+                {
+                    TargetFormat = "mp3",
+                    Mp3Bitrate = "320k",
+                    OutputDirectory = dir,
+                    OutputBaseName = "quiet_set_optimized",
+                    PreserveSourceWav = false,
+                    EnableLoudnessOptimization = true,
+                    TargetLufs = -14.0,
+                    TruePeakCeilingDbtp = -1.0,
+                    MaxBoostDb = 12.0,
+                    EnableSubBassHighPass = true
+                };
+
+                var report = ExportPipeline.Execute(srcWav, options);
+                Assert(report.Succeeded, $"Export should succeed: {report.ErrorMessage}");
+                Assert(report.LoudnessOptimized, "report.LoudnessOptimized should be true");
+                Assert(report.InputIntegratedLufs.HasValue, "report.InputIntegratedLufs should have a value");
+                Assert(report.AppliedGainDb >= 11.0 && report.AppliedGainDb <= 12.05,
+                    $"Expected AppliedGainDb in [11.0, 12.05], got {report.AppliedGainDb}");
+                Assert(report.LoudnessOptimizationMode == "Linear",
+                    $"Expected LoudnessOptimizationMode == 'Linear', got '{report.LoudnessOptimizationMode}'");
+                Assert(File.Exists(report.FinalAudioPath), $"Final audio file missing: {report.FinalAudioPath}");
+
+                var outputMeasure = LoudnessOptimizer.Measure(report.FinalAudioPath, enableHighPass20Hz: false, sourceDurationSeconds: report.DurationSeconds);
+                Assert(outputMeasure.Succeeded, $"Output measurement failed: {outputMeasure.ErrorMessage}");
+
+                double deltaLufs = outputMeasure.InputIntegratedLufs - report.InputIntegratedLufs.Value;
+                Assert(deltaLufs >= 10.5 && deltaLufs <= 13.0,
+                    $"Expected output audio to be ~11-12 dB louder than input ({report.InputIntegratedLufs.Value:F2} -> {outputMeasure.InputIntegratedLufs:F2}, delta {deltaLufs:F2} dB)");
+                Assert(outputMeasure.InputTruePeakDbtp <= -1.0,
+                    $"Expected output True Peak <= -1.0 dBTP, got {outputMeasure.InputTruePeakDbtp:F2}");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
         }
     }
 }

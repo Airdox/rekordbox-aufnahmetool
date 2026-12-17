@@ -108,6 +108,7 @@ $settingsControls = @(
     "PresetTactileHardwareRadio", "PresetDualTimelineRadio",
     "SettingsCeilingComboBox", "SettingsDefaultZoomComboBox", "SettingsDefaultFormatComboBox",
     "SettingsAutoMuteCheckBox",
+    "SettingsLoudnessOptCheckBox", "SettingsTargetLufsComboBox", "SettingsMaxBoostComboBox",
     "SettingsHistoryGrid", "SettingsHistoryCountText", "SettingsHistoryEmptyText",
     "HistoryOpenFolderButton", "HistoryOpenFileButton", "HistoryClearButton",
     "CancelSettingsButton", "ApplySettingsButton"
