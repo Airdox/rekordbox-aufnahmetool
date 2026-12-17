@@ -1,4 +1,4 @@
-﻿#requires -Version 7.0
+#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = './artifacts/recordings',
@@ -212,6 +212,46 @@ $script:brushNowText        = New-FrozenBrush 255 9   11  16   # #090B10
 # ----------------------------------------------------
 $settingsDir = Join-Path $env:APPDATA "DJRecordingStudio"
 $settingsPath = Join-Path $settingsDir "settings.json"
+$script:historyFilePath = if ($env:DJSTUDIO_HISTORY_PATH) { $env:DJSTUDIO_HISTORY_PATH } else { [DjStudio.Core.Storage.RecordingHistoryStore]::DefaultHistoryPath }
+$script:lastExportedSetDir = $null
+$script:lastExportedAudioName = $null
+
+function Add-RecordingHistoryEntry {
+    param(
+        [string] $Title,
+        [string] $Artist,
+        [string] $Format,
+        [double] $DurationSeconds,
+        [int]    $TrackCount,
+        [string] $SetDirectory,
+        [string] $ExportFilePath,
+        [string] $CueSheetPath = '',
+        [string] $TracklistTextPath = '',
+        [string] $CsvTracklistPath = ''
+    )
+
+    if ($env:DJSTUDIO_AUTO_EXPORT -eq '1' -and -not $env:DJSTUDIO_HISTORY_PATH) {
+        return
+    }
+
+    try {
+        $entry = [DjStudio.Core.Storage.RecordingHistoryEntry]::new()
+        $entry.Title             = if ($Title) { $Title } else { '' }
+        $entry.Artist            = if ($Artist) { $Artist } else { '' }
+        $entry.Format            = if ($Format) { $Format } else { '' }
+        $entry.DurationSeconds   = $DurationSeconds
+        $entry.TrackCount        = $TrackCount
+        $entry.SetDirectory      = if ($SetDirectory) { $SetDirectory } else { '' }
+        $entry.ExportFilePath    = if ($ExportFilePath) { $ExportFilePath } else { '' }
+        $entry.CueSheetPath      = if ($CueSheetPath) { $CueSheetPath } else { '' }
+        $entry.TracklistTextPath = if ($TracklistTextPath) { $TracklistTextPath } else { '' }
+        $entry.CsvTracklistPath  = if ($CsvTracklistPath) { $CsvTracklistPath } else { '' }
+        [DjStudio.Core.Storage.RecordingHistoryStore]::Add($entry, $script:historyFilePath)
+    }
+    catch {
+        # Best effort persistence
+    }
+}
 
 function Load-AppSettings {
     $fallbackDir = [System.IO.Path]::GetFullPath($OutputDirectory, $PWD.ProviderPath)
@@ -677,12 +717,47 @@ function Show-RecordingResult {
     Start-LiveMonitoring
 
     if ($result.Succeeded) {
-        $statusMsgText.Text = "✔ Fertig! Gespeichert: $([System.IO.Path]::GetFileName($result.FinalAudioPath))"
+        $finalAudioName = [System.IO.Path]::GetFileName($result.FinalAudioPath)
+        $statusMsgText.Text = "✔ Fertig! Gespeichert: $finalAudioName"
         if ($statusDot) { $statusDot.Fill = $script:brushStatusReady }
         $audibilityText.Text = 'FERTIG'
         $audibilityText.Foreground = $script:brushStatusReady
         $timeText.Text = [TimeSpan]::FromSeconds($result.DurationSeconds).ToString('hh\:mm\:ss')
         if ($reExportBtn) { $reExportBtn.IsEnabled = $false }
+
+        $script:lastExportedSetDir = $result.SetDirectory
+        $script:lastExportedAudioName = $finalAudioName
+
+        $opts = $result.ExportOptions
+        $rawFmt = if ($opts -and $opts.TargetFormat) {
+            $opts.TargetFormat.ToLowerInvariant()
+        } else {
+            [System.IO.Path]::GetExtension($result.FinalAudioPath).TrimStart('.').ToLowerInvariant()
+        }
+        $formatLabel = switch ($rawFmt) {
+            'mp3' {
+                $br = if ($opts -and $opts.Mp3Bitrate) { $opts.Mp3Bitrate } else { '320k' }
+                "MP3 $br"
+            }
+            'flac' { 'FLAC' }
+            'wav'  { 'WAV' }
+            default { $rawFmt.ToUpperInvariant() }
+        }
+        $entryTitle = if ($opts -and $opts.Title) { $opts.Title } else { [System.IO.Path]::GetFileNameWithoutExtension($result.FinalAudioPath) }
+        $entryArtist = if ($opts -and $opts.Artist) { $opts.Artist } else { '' }
+        $entrySetDir = if ($result.SetDirectory) { $result.SetDirectory } else { [System.IO.Path]::GetDirectoryName($result.FinalAudioPath) }
+
+        Add-RecordingHistoryEntry `
+            -Title $entryTitle `
+            -Artist $entryArtist `
+            -Format $formatLabel `
+            -DurationSeconds $result.DurationSeconds `
+            -TrackCount $result.TrackCount `
+            -SetDirectory $entrySetDir `
+            -ExportFilePath $result.FinalAudioPath `
+            -CueSheetPath $result.CueSheetPath `
+            -TracklistTextPath $result.TracklistTextPath `
+            -CsvTracklistPath $result.CsvTracklistPath
     }
     else {
         $statusMsgText.Text = "❌ Fehler: $($result.ErrorMessage)"
@@ -809,11 +884,12 @@ function Show-MetadataExportDialog {
         Update-DiskDisplay
 
         $options = New-Object DjStudio.Core.Export.ExportOptions
-        $options.TargetFormat      = $fmt
-        $options.Mp3Bitrate        = $bitrate
-        $options.OutputDirectory   = $targetDir
-        $options.OutputBaseName    = $cleanBaseName
-        $options.PreserveSourceWav = $false # ONE FINAL AUDIO FILE RULE!
+        $options.TargetFormat       = $fmt
+        $options.Mp3Bitrate         = $bitrate
+        $options.OutputDirectory    = $targetDir
+        $options.OutputBaseName     = $cleanBaseName
+        $options.PreserveSourceWav  = $false # ONE FINAL AUDIO FILE RULE!
+        $options.CreateSetSubfolder = $true
         $options.Title             = $titleBox.Text
         $options.Artist            = $artistBox.Text
         $options.Album             = $albumBox.Text
@@ -880,6 +956,8 @@ $recordButton.Add_Click({
         $script:lastSecInt = -1
         $script:lastAudStateKey = ''
         $script:lastFinalizedSession = $null
+        $script:lastExportedSetDir = $null
+        $script:lastExportedAudioName = $null
         if ($reExportBtn) { $reExportBtn.IsEnabled = $false }
         $recordButton.IsEnabled = $false
         $pauseButton.IsEnabled = $true
@@ -953,6 +1031,17 @@ $stopButton.Add_Click({
             $selected = if ($endpointCombo.SelectedItem) { $endpointCombo.SelectedItem.Tag } else { $null }
             $muteOutputBox.IsEnabled = $null -ne $selected -and $selected.Flow -eq 'Render' -and $selected.Name -notmatch 'FLX4'
             $pauseButton.Content = '❚❚ PAUSE'
+
+            $rawStamp = Get-Date -Format 'yyyy-MM-dd HH:mm'
+            $rawArtist = if ($script:appSettings.DefaultArtist) { $script:appSettings.DefaultArtist } else { '' }
+            Add-RecordingHistoryEntry `
+                -Title "Rohaufnahme $rawStamp" `
+                -Artist $rawArtist `
+                -Format 'WAV (Roh)' `
+                -DurationSeconds $finalized.DurationSeconds `
+                -TrackCount $finalized.ConfirmedTracks.Count `
+                -SetDirectory ([System.IO.Path]::GetDirectoryName($finalized.SourceWavPath)) `
+                -ExportFilePath $finalized.SourceWavPath
         }
     })
 
@@ -1603,8 +1692,36 @@ function Show-MiniEditor {
     $deleteBtn    = $editorWin.FindName("DeleteSelectedButton")
     $sortBtn      = $editorWin.FindName("SortByTimeButton")
     $exportCueBtn = $editorWin.FindName("ExportCueButton")
+    $exportCsvBtn = $editorWin.FindName("ExportCsvButton")
     $exportTxtBtn = $editorWin.FindName("ExportTxtButton")
     $closeBtn     = $editorWin.FindName("CloseButton")
+
+    $editorState = @{ SessionFolder = $null }
+    $resolveEditorExportTarget = {
+        $targetDir = $null
+        if ($script:lastExportedSetDir -and [System.IO.Directory]::Exists($script:lastExportedSetDir)) {
+            $targetDir = $script:lastExportedSetDir
+        }
+        else {
+            if (-not $editorState.SessionFolder -or -not [System.IO.Directory]::Exists($editorState.SessionFolder)) {
+                $folderName = "Tracklist_Export_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+                $editorState.SessionFolder = [DjStudio.Core.Export.ExportPipeline]::ResolveUniqueSubdirectory($script:chosenOutputDir, $folderName)
+            }
+            $targetDir = $editorState.SessionFolder
+        }
+        if (-not [System.IO.Directory]::Exists($targetDir)) {
+            [void][System.IO.Directory]::CreateDirectory($targetDir)
+        }
+        $baseName = if ($script:lastExportedAudioName) {
+            [System.IO.Path]::GetFileNameWithoutExtension($script:lastExportedAudioName)
+        } else {
+            "Exported_Set"
+        }
+        return [PSCustomObject]@{
+            Directory = $targetDir
+            BaseName  = $baseName
+        }
+    }
 
     $renumberTracks = {
         $idx = 1
@@ -1640,16 +1757,29 @@ function Show-MiniEditor {
     if ($exportCueBtn) {
         $exportCueBtn.Add_Click({
             [void]$grid.CommitEdit([System.Windows.Controls.DataGridEditingUnit]::Row, $true)
-            $cueFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Set.cue")
-            [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, "DJ_Set.wav", [DjStudio.Core.Tracklist.TrackEntry[]]$editorTracks)
+            $target = & $resolveEditorExportTarget
+            $cueFile = [DjStudio.Core.Export.ExportPipeline]::GetUniqueFilePath($target.Directory, $target.BaseName, ".cue")
+            $audioRef = if ($script:lastExportedAudioName) { $script:lastExportedAudioName } else { "DJ_Set.wav" }
+            [DjStudio.Core.Export.ExportPipeline]::WriteCueSheet($cueFile, $audioRef, [DjStudio.Core.Tracklist.TrackEntry[]]$editorTracks)
             [System.Windows.MessageBox]::Show($editorWin, "CUE-Sheet exportiert nach:`n$cueFile", "CUE Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+        })
+    }
+
+    if ($exportCsvBtn) {
+        $exportCsvBtn.Add_Click({
+            [void]$grid.CommitEdit([System.Windows.Controls.DataGridEditingUnit]::Row, $true)
+            $target = & $resolveEditorExportTarget
+            $csvFile = [DjStudio.Core.Export.ExportPipeline]::GetUniqueFilePath($target.Directory, "$($target.BaseName)_tracklist", ".csv")
+            [DjStudio.Core.Export.ExportPipeline]::WriteTracklistCsv($csvFile, [DjStudio.Core.Tracklist.TrackEntry[]]$editorTracks)
+            [System.Windows.MessageBox]::Show($editorWin, "CSV-Tracklist exportiert nach:`n$csvFile", "CSV Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         })
     }
 
     if ($exportTxtBtn) {
         $exportTxtBtn.Add_Click({
             [void]$grid.CommitEdit([System.Windows.Controls.DataGridEditingUnit]::Row, $true)
-            $txtFile = [System.IO.Path]::Combine($script:chosenOutputDir, "Exported_Tracklist.txt")
+            $target = & $resolveEditorExportTarget
+            $txtFile = [DjStudio.Core.Export.ExportPipeline]::GetUniqueFilePath($target.Directory, "$($target.BaseName)_tracklist", ".txt")
             [DjStudio.Core.Export.ExportPipeline]::WriteTracklistText($txtFile, [DjStudio.Core.Tracklist.TrackEntry[]]$editorTracks)
             [System.Windows.MessageBox]::Show($editorWin, "Text-Tracklist exportiert nach:`n$txtFile", "Textliste Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         })
@@ -1809,6 +1939,12 @@ function Show-SettingsDialog {
     $cZoom   = $dlg.FindName('SettingsDefaultZoomComboBox')
     $cFmt    = $dlg.FindName('SettingsDefaultFormatComboBox')
     $cMute   = $dlg.FindName('SettingsAutoMuteCheckBox')
+    $hGrid   = $dlg.FindName('SettingsHistoryGrid')
+    $hCount  = $dlg.FindName('SettingsHistoryCountText')
+    $hEmpty  = $dlg.FindName('SettingsHistoryEmptyText')
+    $bHistOpenDir  = $dlg.FindName('HistoryOpenFolderButton')
+    $bHistOpenFile = $dlg.FindName('HistoryOpenFileButton')
+    $bHistClear    = $dlg.FindName('HistoryClearButton')
     $bCancel = $dlg.FindName('CancelSettingsButton')
     $bApply  = $dlg.FindName('ApplySettingsButton')
 
@@ -1831,6 +1967,94 @@ function Show-SettingsDialog {
         foreach ($it in $cFmt.Items) { if ($it.Tag -eq $fmtStr) { $cFmt.SelectedItem = $it; break } }
     }
     if ($cMute) { $cMute.IsChecked = [bool]$script:appSettings.MuteOutput }
+
+    $updateHistoryButtons = {
+        $sel = if ($hGrid) { $hGrid.SelectedItem } else { $null }
+        $hasFolder = $false
+        $hasFile = $false
+        if ($sel) {
+            if ($sel.SetDirectory -and [System.IO.Directory]::Exists($sel.SetDirectory)) {
+                $hasFolder = $true
+            }
+            elseif ($sel.ExportFilePath) {
+                $parentDir = [System.IO.Path]::GetDirectoryName($sel.ExportFilePath)
+                if ($parentDir -and [System.IO.Directory]::Exists($parentDir)) { $hasFolder = $true }
+            }
+            if ($sel.ExportFilePath -and [System.IO.File]::Exists($sel.ExportFilePath)) {
+                $hasFile = $true
+            }
+        }
+        if ($bHistOpenDir)  { $bHistOpenDir.IsEnabled  = $hasFolder }
+        if ($bHistOpenFile) { $bHistOpenFile.IsEnabled = $hasFile }
+    }
+
+    $refreshHistory = {
+        $entries = [DjStudio.Core.Storage.RecordingHistoryStore]::Load($script:historyFilePath)
+        $count = if ($entries) { $entries.Count } else { 0 }
+        if ($hGrid) {
+            $hGrid.ItemsSource = $entries
+            if ($count -gt 0) { $hGrid.SelectedIndex = 0 } else { $hGrid.SelectedItem = $null }
+        }
+        if ($hCount) {
+            $hCount.Text = if ($count -eq 1) { "1 Aufnahme" } else { "$count Aufnahmen" }
+        }
+        if ($hEmpty) {
+            $hEmpty.Visibility = if ($count -eq 0) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+        }
+        if ($bHistClear) {
+            $bHistClear.IsEnabled = ($count -gt 0)
+        }
+        & $updateHistoryButtons
+    }
+
+    if ($hGrid) {
+        $hGrid.Add_SelectionChanged({ & $updateHistoryButtons })
+    }
+
+    if ($bHistOpenDir) {
+        $bHistOpenDir.Add_Click({
+            $sel = if ($hGrid) { $hGrid.SelectedItem } else { $null }
+            if (-not $sel) { return }
+            $targetFolder = $null
+            if ($sel.SetDirectory -and [System.IO.Directory]::Exists($sel.SetDirectory)) {
+                $targetFolder = $sel.SetDirectory
+            }
+            elseif ($sel.ExportFilePath) {
+                $parentDir = [System.IO.Path]::GetDirectoryName($sel.ExportFilePath)
+                if ($parentDir -and [System.IO.Directory]::Exists($parentDir)) { $targetFolder = $parentDir }
+            }
+            if ($targetFolder) {
+                Start-Process explorer.exe -ArgumentList @($targetFolder)
+            }
+        })
+    }
+
+    if ($bHistOpenFile) {
+        $bHistOpenFile.Add_Click({
+            $sel = if ($hGrid) { $hGrid.SelectedItem } else { $null }
+            if ($sel -and $sel.ExportFilePath -and [System.IO.File]::Exists($sel.ExportFilePath)) {
+                Start-Process explorer.exe -ArgumentList @("/select,`"$($sel.ExportFilePath)`"")
+            }
+        })
+    }
+
+    if ($bHistClear) {
+        $bHistClear.Add_Click({
+            $res = [System.Windows.MessageBox]::Show(
+                $dlg,
+                "Möchten Sie die gesamte Aufnahme-Historie wirklich leeren?`n(Exportierte Audio- und Tracklist-Dateien auf der Festplatte bleiben erhalten.)",
+                "Historie leeren",
+                [System.Windows.MessageBoxButton]::YesNo,
+                [System.Windows.MessageBoxImage]::Question
+            )
+            if ($res -eq [System.Windows.MessageBoxResult]::Yes) {
+                [DjStudio.Core.Storage.RecordingHistoryStore]::Clear($script:historyFilePath)
+                & $refreshHistory
+            }
+        })
+    }
+
+    & $refreshHistory
 
     if ($bCancel) { $bCancel.Add_Click({ $dlg.Close() }) }
     if ($bApply) {

@@ -49,7 +49,7 @@ $w2 = [System.Windows.Markup.XamlReader]::Load($s2)
 $s2.Dispose()
 Write-Host "MiniEditorWindow XAML loaded: $($w2.Title)"
 
-$editorControls = @("TracksDataGrid", "ExportCueButton", "CloseButton")
+$editorControls = @("TracksDataGrid", "ExportCueButton", "ExportCsvButton", "CloseButton")
 foreach ($c in $editorControls) {
     $ctrl = $w2.FindName($c)
     if ($ctrl -eq $null) {
@@ -107,7 +107,10 @@ $settingsControls = @(
     "PresetClubConsoleRadio", "PresetMasteringOledRadio",
     "PresetTactileHardwareRadio", "PresetDualTimelineRadio",
     "SettingsCeilingComboBox", "SettingsDefaultZoomComboBox", "SettingsDefaultFormatComboBox",
-    "SettingsAutoMuteCheckBox", "CancelSettingsButton", "ApplySettingsButton"
+    "SettingsAutoMuteCheckBox",
+    "SettingsHistoryGrid", "SettingsHistoryCountText", "SettingsHistoryEmptyText",
+    "HistoryOpenFolderButton", "HistoryOpenFileButton", "HistoryClearButton",
+    "CancelSettingsButton", "ApplySettingsButton"
 )
 foreach ($c in $settingsControls) {
     if ($null -eq $w4.FindName($c)) {

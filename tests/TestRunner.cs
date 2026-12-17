@@ -48,6 +48,9 @@ namespace DjStudio.Tests
             RunTest("Export: CUE Sheet Cumulative Minutes > 60min & Track Formatting", TestLongTrackCueSheet);
             RunTest("Export: Codec-Specific Integrity & Duration Asymmetry Validation", TestExportValidatorIntegrity);
             RunTest("Export: Protection of Source WAV for WAV Target and Failure Scenarios", TestExportPipelineSourceWavProtection);
+            RunTest("Export: No-Overwrite Collision Protection & CSV Tracklist", TestExportPipelineNoOverwriteAndCsv);
+            RunTest("Export: Per-Set Subfolder Isolation & GetUniqueFilePath", TestExportPipelineSetSubfolder);
+            RunTest("Storage: RecordingHistoryStore Load, Add, Cap, Corrupt Fallback & Clear", TestRecordingHistoryStore);
 
             Console.WriteLine("--------------------------------------------------");
             Console.WriteLine($"RESULTS: {passed} passed, {failed} failed. Total: {passed + failed}");
@@ -377,6 +380,332 @@ namespace DjStudio.Tests
                 }
                 Assert(caught, "Collision should throw IOException");
                 Assert(File.ReadAllText(dest) == "sample data", "Destination should remain untouched");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        private static void CreateSyntheticWav(string path, double durationSeconds = 1.0)
+        {
+            uint sampleRate = 48000;
+            int totalFrames = Math.Max(1, (int)Math.Round(sampleRate * durationSeconds));
+            using (var writer = new ResilientWavWriter(path, 2, sampleRate, 16, false))
+            {
+                byte[] pcm = new byte[totalFrames * 4];
+                for (int i = 0; i < totalFrames; i++)
+                {
+                    short val = (short)(Math.Sin(2 * Math.PI * 440 * i / sampleRate) * 16000);
+                    byte b1 = (byte)(val & 0xFF);
+                    byte b2 = (byte)((val >> 8) & 0xFF);
+                    pcm[i * 4] = b1;
+                    pcm[i * 4 + 1] = b2;
+                    pcm[i * 4 + 2] = b1;
+                    pcm[i * 4 + 3] = b2;
+                }
+                writer.WriteBytes(pcm, 0, pcm.Length);
+            }
+        }
+
+        private static void TestExportPipelineNoOverwriteAndCsv()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), $"test_export_no_overwrite_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(dir);
+
+            try
+            {
+                string srcWav1 = Path.Combine(dir, "rec1.wav");
+                string srcWav2 = Path.Combine(dir, "rec2.wav");
+                CreateSyntheticWav(srcWav1, 1.0);
+                CreateSyntheticWav(srcWav2, 1.0);
+
+                var tracks1 = new List<TrackEntry>
+                {
+                    new TrackEntry
+                    {
+                        Id = 1,
+                        DeckNumber = 1,
+                        Title = "Hello, \"World\" Mix",
+                        Artist = "DJ \"Alpha\", Beta",
+                        StartSeconds = 0.0,
+                        EndSeconds = 1.0,
+                        IsConfident = true
+                    }
+                };
+
+                var opt1 = new ExportOptions
+                {
+                    TargetFormat = "mp3",
+                    Mp3Bitrate = "192k",
+                    OutputDirectory = dir,
+                    OutputBaseName = "Same_Base_Set",
+                    PreserveSourceWav = false,
+                    CreateSetSubfolder = false,
+                    Tracklist = tracks1,
+                    Title = "First Set",
+                    Artist = "DJ One"
+                };
+
+                var report1 = ExportPipeline.Execute(srcWav1, opt1);
+                Assert(report1.Succeeded, $"First export failed: {report1.ErrorMessage}");
+                Assert(Path.GetFileName(report1.FinalAudioPath) == "Same_Base_Set.mp3", $"Unexpected first audio filename: {report1.FinalAudioPath}");
+                Assert(Path.GetFileName(report1.CueSheetPath) == "Same_Base_Set.cue", $"Unexpected first CUE filename: {report1.CueSheetPath}");
+                Assert(Path.GetFileName(report1.TracklistTextPath) == "Same_Base_Set_tracklist.txt", $"Unexpected first TXT filename: {report1.TracklistTextPath}");
+                Assert(Path.GetFileName(report1.CsvTracklistPath) == "Same_Base_Set_tracklist.csv", $"Unexpected first CSV filename: {report1.CsvTracklistPath}");
+                Assert(File.Exists(report1.FinalAudioPath) && File.Exists(report1.CueSheetPath) && File.Exists(report1.TracklistTextPath) && File.Exists(report1.CsvTracklistPath),
+                    "All four artifacts from first export must exist");
+
+                string originalCue = File.ReadAllText(report1.CueSheetPath);
+                string originalTxt = File.ReadAllText(report1.TracklistTextPath);
+                string originalCsv = File.ReadAllText(report1.CsvTracklistPath);
+
+                // Verify UTF-8 BOM, headers, and RFC-4180 CSV escaping for commas & quotes
+                byte[] csvBytes = File.ReadAllBytes(report1.CsvTracklistPath);
+                Assert(csvBytes.Length >= 3 && csvBytes[0] == 0xEF && csvBytes[1] == 0xBB && csvBytes[2] == 0xBF,
+                    "CSV tracklist must start with UTF-8 BOM");
+                string csvText = System.Text.Encoding.UTF8.GetString(csvBytes, 3, csvBytes.Length - 3);
+                Assert(csvText.Contains("Index,StartTime,StartSeconds,EndTime,EndSeconds,DurationSeconds,Deck,Title,Artist,Confidence"),
+                    "CSV must contain expected header row");
+                Assert(csvText.Contains("\"Hello, \"\"World\"\" Mix\""),
+                    $"CSV must properly escape commas and double quotes in Title. Actual CSV:\n{csvText}");
+                Assert(csvText.Contains("\"DJ \"\"Alpha\"\", Beta\""),
+                    $"CSV must properly escape commas and double quotes in Artist. Actual CSV:\n{csvText}");
+
+                // Cross-format export with the SAME OutputBaseName into the SAME directory must NOT overwrite companion files
+                var tracks2 = new List<TrackEntry>
+                {
+                    new TrackEntry
+                    {
+                        Id = 1,
+                        DeckNumber = 2,
+                        Title = "Second Set Track",
+                        Artist = "DJ Two",
+                        StartSeconds = 0.0,
+                        EndSeconds = 1.0,
+                        IsConfident = true
+                    }
+                };
+
+                var opt2 = new ExportOptions
+                {
+                    TargetFormat = "flac",
+                    OutputDirectory = dir,
+                    OutputBaseName = "Same_Base_Set",
+                    PreserveSourceWav = false,
+                    CreateSetSubfolder = false,
+                    Tracklist = tracks2,
+                    Title = "Second Set",
+                    Artist = "DJ Two"
+                };
+
+                var report2 = ExportPipeline.Execute(srcWav2, opt2);
+                Assert(report2.Succeeded, $"Second export failed: {report2.ErrorMessage}");
+                Assert(Path.GetFileName(report2.FinalAudioPath) == "Same_Base_Set_01.flac", $"Second audio must have _01 suffix, got {report2.FinalAudioPath}");
+                Assert(Path.GetFileName(report2.CueSheetPath) == "Same_Base_Set_01.cue", $"Second CUE must have _01 suffix, got {report2.CueSheetPath}");
+                Assert(Path.GetFileName(report2.TracklistTextPath) == "Same_Base_Set_01_tracklist.txt", $"Second TXT must have _01 suffix, got {report2.TracklistTextPath}");
+                Assert(Path.GetFileName(report2.CsvTracklistPath) == "Same_Base_Set_01_tracklist.csv", $"Second CSV must have _01 suffix, got {report2.CsvTracklistPath}");
+
+                // Verify first set's companion files were NOT overwritten
+                Assert(File.ReadAllText(report1.CueSheetPath) == originalCue, "First CUE file was overwritten!");
+                Assert(File.ReadAllText(report1.TracklistTextPath) == originalTxt, "First TXT file was overwritten!");
+                Assert(File.ReadAllText(report1.CsvTracklistPath) == originalCsv, "First CSV file was overwritten!");
+                Assert(File.ReadAllText(report2.CueSheetPath).Contains("FILE \"Same_Base_Set_01.flac\" FLAC"),
+                    "Second CUE sheet must reference Same_Base_Set_01.flac");
+                Assert(File.ReadAllText(report2.CsvTracklistPath).Contains("Second Set Track"),
+                    "Second CSV must contain second set track title");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        private static void TestExportPipelineSetSubfolder()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), $"test_export_subfolder_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(dir);
+
+            try
+            {
+                string srcWav1 = Path.Combine(dir, "rec1.wav");
+                string srcWav2 = Path.Combine(dir, "rec2.wav");
+                CreateSyntheticWav(srcWav1, 1.0);
+                CreateSyntheticWav(srcWav2, 1.0);
+
+                var opt1 = new ExportOptions
+                {
+                    TargetFormat = "mp3",
+                    Mp3Bitrate = "192k",
+                    OutputDirectory = dir,
+                    OutputBaseName = "Club_Night",
+                    PreserveSourceWav = false,
+                    CreateSetSubfolder = true,
+                    Tracklist = new List<TrackEntry>
+                    {
+                        new TrackEntry { Id = 1, DeckNumber = 1, Title = "Folder One Track", Artist = "Artist One", StartSeconds = 0.0, EndSeconds = 1.0, IsConfident = true }
+                    },
+                    Title = "Club Night 1",
+                    Artist = "DJ One"
+                };
+
+                var report1 = ExportPipeline.Execute(srcWav1, opt1);
+                Assert(report1.Succeeded, $"Subfolder export 1 failed: {report1.ErrorMessage}");
+                string expectedDir1 = Path.Combine(dir, "Club_Night");
+                Assert(string.Equals(Path.GetFullPath(report1.SetDirectory), Path.GetFullPath(expectedDir1), StringComparison.OrdinalIgnoreCase),
+                    $"Expected SetDirectory '{expectedDir1}', got '{report1.SetDirectory}'");
+                Assert(Directory.Exists(expectedDir1), "First set subfolder must exist");
+                Assert(File.Exists(Path.Combine(expectedDir1, "Club_Night.mp3")), "Audio file must exist inside first set subfolder");
+                Assert(File.Exists(Path.Combine(expectedDir1, "Club_Night.cue")), "CUE file must exist inside first set subfolder");
+                Assert(File.Exists(Path.Combine(expectedDir1, "Club_Night_tracklist.txt")), "TXT file must exist inside first set subfolder");
+                Assert(File.Exists(Path.Combine(expectedDir1, "Club_Night_tracklist.csv")), "CSV file must exist inside first set subfolder");
+
+                string folder1CueBefore = File.ReadAllText(report1.CueSheetPath);
+                string folder1CsvBefore = File.ReadAllText(report1.CsvTracklistPath);
+
+                var opt2 = new ExportOptions
+                {
+                    TargetFormat = "mp3",
+                    Mp3Bitrate = "192k",
+                    OutputDirectory = dir,
+                    OutputBaseName = "Club_Night",
+                    PreserveSourceWav = false,
+                    CreateSetSubfolder = true,
+                    Tracklist = new List<TrackEntry>
+                    {
+                        new TrackEntry { Id = 1, DeckNumber = 2, Title = "Folder Two Track", Artist = "Artist Two", StartSeconds = 0.0, EndSeconds = 1.0, IsConfident = true }
+                    },
+                    Title = "Club Night 2",
+                    Artist = "DJ Two"
+                };
+
+                var report2 = ExportPipeline.Execute(srcWav2, opt2);
+                Assert(report2.Succeeded, $"Subfolder export 2 failed: {report2.ErrorMessage}");
+                string expectedDir2 = Path.Combine(dir, "Club_Night_01");
+                Assert(string.Equals(Path.GetFullPath(report2.SetDirectory), Path.GetFullPath(expectedDir2), StringComparison.OrdinalIgnoreCase),
+                    $"Expected second SetDirectory '{expectedDir2}', got '{report2.SetDirectory}'");
+                Assert(Directory.Exists(expectedDir2), "Second set subfolder (_01) must exist");
+                Assert(File.Exists(Path.Combine(expectedDir2, "Club_Night.mp3")), "Audio file must exist inside second set subfolder");
+                Assert(File.Exists(Path.Combine(expectedDir2, "Club_Night.cue")), "CUE file must exist inside second set subfolder");
+                Assert(File.Exists(Path.Combine(expectedDir2, "Club_Night_tracklist.txt")), "TXT file must exist inside second set subfolder");
+                Assert(File.Exists(Path.Combine(expectedDir2, "Club_Night_tracklist.csv")), "CSV file must exist inside second set subfolder");
+
+                // First folder must remain untouched
+                Assert(File.ReadAllText(report1.CueSheetPath) == folder1CueBefore, "First subfolder CUE must remain untouched");
+                Assert(File.ReadAllText(report1.CsvTracklistPath) == folder1CsvBefore, "First subfolder CSV must remain untouched");
+                Assert(File.ReadAllText(report2.CsvTracklistPath).Contains("Folder Two Track"), "Second subfolder CSV must contain second track");
+
+                // Verify ExportPipeline.GetUniqueFilePath creates _01, _02 without overwriting
+                string uniqueDir = Path.Combine(dir, "unique_check");
+                Directory.CreateDirectory(uniqueDir);
+                string p0 = ExportPipeline.GetUniqueFilePath(uniqueDir, "custom_export", ".csv");
+                Assert(Path.GetFileName(p0) == "custom_export.csv", $"Expected custom_export.csv, got {p0}");
+                File.WriteAllText(p0, "original");
+
+                string p1 = ExportPipeline.GetUniqueFilePath(uniqueDir, "custom_export", ".csv");
+                Assert(Path.GetFileName(p1) == "custom_export_01.csv", $"Expected custom_export_01.csv, got {p1}");
+                File.WriteAllText(p1, "second");
+
+                string p2 = ExportPipeline.GetUniqueFilePath(uniqueDir, "custom_export", "csv");
+                Assert(Path.GetFileName(p2) == "custom_export_02.csv", $"Expected custom_export_02.csv, got {p2}");
+                Assert(File.ReadAllText(p0) == "original", "GetUniqueFilePath must not overwrite existing files");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        private static void TestRecordingHistoryStore()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), $"test_history_{Guid.NewGuid():N}");
+            string historyPath = Path.Combine(dir, "nested", "history.json");
+
+            try
+            {
+                // 1. Load on non-existent path returns empty list
+                var initial = RecordingHistoryStore.Load(historyPath);
+                Assert(initial != null && initial.Count == 0, "Load on missing file must return empty list");
+
+                // 2. Add entries and verify newest-first ordering + persistence across reloads
+                RecordingHistoryStore.Add(new RecordingHistoryEntry
+                {
+                    Title = "First Set",
+                    Artist = "DJ A",
+                    Format = "MP3 320k",
+                    DurationSeconds = 125.0,
+                    TrackCount = 3,
+                    SetDirectory = Path.Combine(dir, "Set1"),
+                    ExportFilePath = Path.Combine(dir, "Set1", "set1.mp3"),
+                    CueSheetPath = Path.Combine(dir, "Set1", "set1.cue"),
+                    TracklistTextPath = Path.Combine(dir, "Set1", "set1_tracklist.txt"),
+                    CsvTracklistPath = Path.Combine(dir, "Set1", "set1_tracklist.csv")
+                }, historyPath, maxEntries: 5);
+
+                RecordingHistoryStore.Add(new RecordingHistoryEntry
+                {
+                    Title = "Second Set",
+                    Artist = "DJ B",
+                    Format = "FLAC",
+                    DurationSeconds = 240.0,
+                    TrackCount = 5
+                }, historyPath, maxEntries: 5);
+
+                RecordingHistoryStore.Add(new RecordingHistoryEntry
+                {
+                    Title = "Third Set",
+                    Artist = "DJ C",
+                    Format = "WAV",
+                    DurationSeconds = 3661.0,
+                    TrackCount = 10
+                }, historyPath, maxEntries: 5);
+
+                var loaded = RecordingHistoryStore.Load(historyPath);
+                Assert(loaded.Count == 3, $"Expected 3 entries, got {loaded.Count}");
+                Assert(loaded[0].Title == "Third Set" && loaded[1].Title == "Second Set" && loaded[2].Title == "First Set",
+                    "Entries must be ordered newest-first");
+                Assert(!string.IsNullOrWhiteSpace(loaded[0].Id), "Id must be auto-populated");
+                Assert(!string.IsNullOrWhiteSpace(loaded[0].RecordedAtUtc), "RecordedAtUtc must be auto-populated");
+                Assert(!string.IsNullOrWhiteSpace(loaded[0].RecordedAtLocal), "RecordedAtLocal must be auto-populated");
+                Assert(loaded[0].DurationDisplay == "01:01:01", $"Expected 01:01:01, got {loaded[0].DurationDisplay}");
+                Assert(loaded[2].ExportFileName == "set1.mp3", $"Expected set1.mp3, got {loaded[2].ExportFileName}");
+                Assert(loaded[2].SetDisplayTitle == "DJ A \u2013 First Set", $"Unexpected SetDisplayTitle: {loaded[2].SetDisplayTitle}");
+                Assert(loaded[2].CompanionFilesDisplay == "CSV \u00B7 TXT \u00B7 CUE", $"Unexpected CompanionFilesDisplay: {loaded[2].CompanionFilesDisplay}");
+
+                // 3. maxEntries cap enforcement + persistence
+                RecordingHistoryStore.Add(new RecordingHistoryEntry
+                {
+                    Title = "Fourth Set",
+                    Artist = "DJ D",
+                    Format = "MP3 192k",
+                    DurationSeconds = 60.0,
+                    TrackCount = 1
+                }, historyPath, maxEntries: 2);
+
+                var capped = RecordingHistoryStore.Load(historyPath);
+                Assert(capped.Count == 2, $"Expected capped count 2, got {capped.Count}");
+                Assert(capped[0].Title == "Fourth Set" && capped[1].Title == "Third Set",
+                    "Capping must retain the 2 newest entries in newest-first order");
+
+                // 4. Corrupt JSON graceful fallback
+                File.WriteAllText(historyPath, "{ invalid json [ broken");
+                var corruptFallback = RecordingHistoryStore.Load(historyPath);
+                Assert(corruptFallback != null && corruptFallback.Count == 0, "Corrupt JSON must fall back gracefully to empty list");
+
+                File.WriteAllText(historyPath, "null");
+                var nullFallback = RecordingHistoryStore.Load(historyPath);
+                Assert(nullFallback != null && nullFallback.Count == 0, "Null JSON must fall back gracefully to empty list");
+
+                // Adding after corrupt JSON recovers cleanly
+                RecordingHistoryStore.Add(new RecordingHistoryEntry { Title = "Recovered Set" }, historyPath);
+                var recovered = RecordingHistoryStore.Load(historyPath);
+                Assert(recovered.Count == 1 && recovered[0].Title == "Recovered Set", "Add after corrupt JSON must recover");
+
+                // 5. Clear
+                RecordingHistoryStore.Clear(historyPath);
+                Assert(File.Exists(historyPath), "History file should exist after Clear");
+                var cleared = RecordingHistoryStore.Load(historyPath);
+                Assert(cleared != null && cleared.Count == 0, "Clear must empty all history entries");
             }
             finally
             {

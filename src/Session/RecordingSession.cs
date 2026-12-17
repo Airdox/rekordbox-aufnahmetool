@@ -17,19 +17,38 @@ namespace DjStudio.Core.Session
         public string FinalAudioPath { get; }
         public string CueSheetPath { get; }
         public string TracklistTextPath { get; }
+        public string CsvTracklistPath { get; }
+        public string SetDirectory { get; }
         public double DurationSeconds { get; }
         public int TrackCount { get; }
         public string ErrorMessage { get; }
+        public ExportOptions ExportOptions { get; }
+        public bool LoudnessOptimized { get; }
+        public double AppliedGainDb { get; }
+        public double? InputIntegratedLufs { get; }
+        public string LoudnessOptimizationMode { get; }
 
         public SessionCompletedEventArgs(ExportReport report, int trackCount)
+            : this(report, trackCount, null)
         {
-            Succeeded = report.Succeeded;
-            FinalAudioPath = report.FinalAudioPath;
-            CueSheetPath = report.CueSheetPath;
-            TracklistTextPath = report.TracklistTextPath;
-            DurationSeconds = report.DurationSeconds;
+        }
+
+        public SessionCompletedEventArgs(ExportReport report, int trackCount, ExportOptions exportOptions)
+        {
+            Succeeded = report?.Succeeded ?? false;
+            FinalAudioPath = report?.FinalAudioPath;
+            CueSheetPath = report?.CueSheetPath;
+            TracklistTextPath = report?.TracklistTextPath;
+            CsvTracklistPath = report?.CsvTracklistPath;
+            SetDirectory = report?.SetDirectory;
+            DurationSeconds = report?.DurationSeconds ?? 0.0;
             TrackCount = trackCount;
-            ErrorMessage = report.ErrorMessage;
+            ErrorMessage = report?.ErrorMessage;
+            ExportOptions = exportOptions;
+            LoudnessOptimized = report?.LoudnessOptimized ?? false;
+            AppliedGainDb = report?.AppliedGainDb ?? 0.0;
+            InputIntegratedLufs = report?.InputIntegratedLufs;
+            LoudnessOptimizationMode = report?.LoudnessOptimizationMode;
         }
 
         public SessionCompletedEventArgs(string error)
@@ -389,8 +408,9 @@ namespace DjStudio.Core.Session
         {
             return Task.Run(() =>
             {
-                var report = ExportRecording(options);
-                return new SessionCompletedEventArgs(report, options?.Tracklist?.Count ?? 0);
+                var opts = options ?? currentExportOptions ?? new ExportOptions();
+                var report = ExportRecording(opts);
+                return new SessionCompletedEventArgs(report, opts.Tracklist?.Count ?? 0, opts);
             });
         }
 
@@ -402,8 +422,9 @@ namespace DjStudio.Core.Session
                 return new SessionCompletedEventArgs(finalized?.ErrorMessage ?? "Aufnahme-Abschluss fehlgeschlagen.");
             }
 
-            var report = ExportRecording(currentExportOptions);
-            return new SessionCompletedEventArgs(report, finalized.ConfirmedTracks.Count);
+            var opts = currentExportOptions ?? new ExportOptions();
+            var report = ExportRecording(opts);
+            return new SessionCompletedEventArgs(report, finalized.ConfirmedTracks.Count, opts);
         }
 
         private void DiskWriterLoop()

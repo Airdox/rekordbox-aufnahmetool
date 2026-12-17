@@ -1,9 +1,9 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Einstellungen · Oberfläche, Audio &amp; Limiter"
-        Height="565" Width="760" MinHeight="500" MinWidth="640"
+        Height="760" Width="840" MinHeight="560" MinWidth="680"
         Background="#090B10" Foreground="#F1F5F9"
-        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
 
     <Window.Resources>
         <Style TargetType="Button">
@@ -31,6 +31,11 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#18181B"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#27272A"/>
+                                <Setter Property="Foreground" Value="#64748B"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -209,13 +214,108 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="#18181B"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+
+        <!-- Obsidian Dark DataGrid Styling -->
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#0E7490"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#FFFFFF"/>
+
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="#0B0F17"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#1E293B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="#121214"/>
+            <Setter Property="AlternatingRowBackground" Value="#18181B"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#202026"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="RowHeaderWidth" Value="0"/>
+        </Style>
+
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#202026"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Border Name="HdrBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HdrBorder" Property="Background" Value="#2E2E36"/>
+                                <Setter Property="Foreground" Value="#22D3EE"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="DataGridRow">
+            <Setter Property="Background" Value="#121214"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="ToolTip">
+                <Setter.Value>
+                    <MultiBinding StringFormat="Exportdatei: {0}&#x0a;Set-Ordner: {1}">
+                        <Binding Path="ExportFilePath"/>
+                        <Binding Path="SetDirectory"/>
+                    </MultiBinding>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1E293B"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#0E7490"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="DataGridCell">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#0E7490"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="16,14,16,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="160"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -299,7 +399,7 @@
         </Border>
 
         <!-- Section 2: Audio, Limiter & Defaults -->
-        <Border Grid.Row="2" Background="#0D121C" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+        <Border Grid.Row="2" Background="#0D121C" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -319,6 +419,10 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="6"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
@@ -355,12 +459,104 @@
                     </StackPanel>
 
                     <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="5" Name="SettingsAutoMuteCheckBox" Content="Loopback-Ausgang automatisch stummschalten, wenn das Studio startet"/>
+
+                    <CheckBox Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5" Name="SettingsLoudnessOptCheckBox" Content="Two-Pass Pegel-Optimierung beim Export (EBU R128, schont ruhige Passagen)"/>
+
+                    <Grid Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Ziel-Lautheit (Export)" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                            <ComboBox Name="SettingsTargetLufsComboBox" Height="28">
+                                <ComboBoxItem Content="-14.0 LUFS (Streaming / Empfohlen)" Tag="-14.0" IsSelected="True"/>
+                                <ComboBoxItem Content="-11.0 LUFS (Club / Druckvoll)" Tag="-11.0"/>
+                                <ComboBoxItem Content="-16.0 LUFS (Dynamisch / Warm)" Tag="-16.0"/>
+                                <ComboBoxItem Content="-23.0 LUFS (Broadcast EBU R128)" Tag="-23.0"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Max. Pegel-Anhebung (Rauschschutz)" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                            <ComboBox Name="SettingsMaxBoostComboBox" Height="28">
+                                <ComboBoxItem Content="+6.0 dB (Sanft / Rauscharm)" Tag="6.0"/>
+                                <ComboBoxItem Content="+12.0 dB (Standard / Empfohlen)" Tag="12.0" IsSelected="True"/>
+                                <ComboBoxItem Content="+18.0 dB (Stark / Sehr leise Quellen)" Tag="18.0"/>
+                                <ComboBoxItem Content="0.0 dB (Kein Boost, nur Schutz)" Tag="0.0"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Section 3: Recording History -->
+        <Border Grid.Row="3" Background="#0D121C" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="0,0,0,2">
+                    <TextBlock Text="AUFNAHME-HISTORIE · AUFGENOMMENE SETS &amp; EXPORTDATEIEN" FontSize="10" FontWeight="Bold" Foreground="#22D3EE" VerticalAlignment="Center"/>
+                    <TextBlock Name="SettingsHistoryCountText" Text="0 Sets" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+
+                <TextBlock Grid.Row="1" Text="Jedes Set wird in einem eigenen Set-Ordner (Audio, CSV, TXT, CUE) gesichert." FontSize="10" Foreground="#94A3B8" Margin="0,0,0,8"/>
+
+                <Grid Grid.Row="2" Margin="0,0,0,8">
+                    <DataGrid Name="SettingsHistoryGrid"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              SelectionMode="Single"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
+                              HeadersVisibility="Column"
+                              Background="#0B0F17"
+                              Foreground="#F4F4F5"
+                              RowBackground="#121214"
+                              AlternatingRowBackground="#18181B"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#202026"
+                              BorderBrush="#1E293B"
+                              BorderThickness="1">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Datum" Binding="{Binding RecordedAtLocal}" Width="118"/>
+                            <DataGridTextColumn Header="Set / Titel" Binding="{Binding SetDisplayTitle}" Width="*" MinWidth="170"/>
+                            <DataGridTextColumn Header="Dauer" Binding="{Binding DurationDisplay}" Width="68"/>
+                            <DataGridTextColumn Header="Format" Binding="{Binding Format}" Width="82"/>
+                            <DataGridTextColumn Header="Exportdatei" Binding="{Binding ExportFileName}" Width="*" MinWidth="170"/>
+                            <DataGridTextColumn Header="Dateien" Binding="{Binding CompanionFilesDisplay}" Width="105"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Name="SettingsHistoryEmptyText"
+                               Text="Noch keine aufgenommenen Sets in der Historie."
+                               FontSize="11.5"
+                               Foreground="#64748B"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False"/>
+                </Grid>
+
+                <Grid Grid.Row="3">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                        <Button Name="HistoryOpenFolderButton" Content="📁 Set-Ordner öffnen" Margin="0,0,8,0"/>
+                        <Button Name="HistoryOpenFileButton" Content="🔍 Exportdatei zeigen" Margin="0,0,8,0"/>
+                    </StackPanel>
+                    <Button Name="HistoryClearButton" Content="Historie leeren" Foreground="#FCA5A5" HorizontalAlignment="Right"/>
                 </Grid>
             </Grid>
         </Border>
 
         <!-- Footer Buttons -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Name="CancelSettingsButton" Content="Abbrechen" Width="110" Margin="0,0,8,0"/>
             <Button Name="ApplySettingsButton" Content="Übernehmen &amp; Anwenden" Style="{StaticResource PrimaryCyanButton}" Width="200"/>
         </StackPanel>

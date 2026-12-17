@@ -230,6 +230,7 @@
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Name="ExportCueButton" Style="{StaticResource PrimaryCyanButton}" Content="💾 Als CUE-Sheet" Margin="0,0,8,0"/>
+                <Button Name="ExportCsvButton" Content="📊 Als CSV-Liste" Margin="0,0,8,0"/>
                 <Button Name="ExportTxtButton" Content="📄 Als Textliste" Margin="0,0,8,0"/>
                 <Button Name="CloseButton" Content="Fertig" Padding="14,6" Background="#3F3F46"/>
             </StackPanel>

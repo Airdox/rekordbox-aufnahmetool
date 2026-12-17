@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using DjStudio.Core.Storage;
@@ -15,6 +16,7 @@ namespace DjStudio.Core.Export
         public string OutputDirectory { get; set; }
         public string OutputBaseName { get; set; }
         public bool PreserveSourceWav { get; set; } = false;
+        public bool CreateSetSubfolder { get; set; } = false;
         public IReadOnlyList<TrackEntry> Tracklist { get; set; }
 
         // Metadata tags
@@ -25,6 +27,13 @@ namespace DjStudio.Core.Export
         public string Year { get; set; }
         public string Date { get; set; }
         public string Comment { get; set; }
+
+        // Two-pass EBU R128 / ITU-R BS.1770 loudness optimization
+        public bool EnableLoudnessOptimization { get; set; } = false;
+        public double TargetLufs { get; set; } = -14.0;
+        public double TruePeakCeilingDbtp { get; set; } = -1.0;
+        public double MaxBoostDb { get; set; } = 12.0;
+        public bool EnableSubBassHighPass { get; set; } = true;
     }
 
     public sealed class ExportReport
@@ -33,9 +42,16 @@ namespace DjStudio.Core.Export
         public string FinalAudioPath { get; set; }
         public string CueSheetPath { get; set; }
         public string TracklistTextPath { get; set; }
+        public string CsvTracklistPath { get; set; }
+        public string SetDirectory { get; set; }
         public double DurationSeconds { get; set; }
         public long FileSizeBytes { get; set; }
         public string ErrorMessage { get; set; }
+        public bool LoudnessOptimized { get; set; }
+        public double? InputIntegratedLufs { get; set; }
+        public double? InputTruePeakDbtp { get; set; }
+        public double AppliedGainDb { get; set; }
+        public string LoudnessOptimizationMode { get; set; }
     }
 
     public static class ExportPipeline
@@ -69,12 +85,10 @@ namespace DjStudio.Core.Export
                 Directory.CreateDirectory(outDir);
             }
 
-            // Clean up any stale leftover partial or tmp export files in outDir
-            CleanStaleStagingFiles(outDir);
-
-            string baseName = string.IsNullOrWhiteSpace(options.OutputBaseName)
+            string rawBaseName = string.IsNullOrWhiteSpace(options.OutputBaseName)
                 ? Path.GetFileNameWithoutExtension(sourceWavPath)
                 : options.OutputBaseName;
+            string baseName = SanitizeFileName(rawBaseName);
 
             string ext = (options.TargetFormat ?? "mp3").ToLowerInvariant().TrimStart('.');
             if (ext != "wav" && ext != "flac" && ext != "mp3")
@@ -82,25 +96,63 @@ namespace DjStudio.Core.Export
                 ext = "mp3";
             }
 
-            string targetFileName = $"{baseName}.{ext}";
-            string finalPath = Path.Combine(outDir, targetFileName);
+            string targetOutDir = options.CreateSetSubfolder
+                ? ResolveUniqueSubdirectory(outDir, baseName)
+                : outDir;
 
-            // Handle destination collision gracefully by appending suffix
-            int counter = 1;
-            while (File.Exists(finalPath))
+            if (!Directory.Exists(targetOutDir))
             {
-                targetFileName = $"{baseName}_{counter:D2}.{ext}";
-                finalPath = Path.Combine(outDir, targetFileName);
-                counter++;
+                Directory.CreateDirectory(targetOutDir);
             }
 
+            // Clean up any stale leftover partial or tmp export files in targetOutDir
+            CleanStaleStagingFiles(targetOutDir);
+
+            // Resolve a collision-free base name across audio + companion files (.cue, _tracklist.txt, _tracklist.csv)
+            string resolvedBaseName = ResolveUniqueBaseName(targetOutDir, baseName, ext);
+            string targetFileName = $"{resolvedBaseName}.{ext}";
+            string finalPath = Path.Combine(targetOutDir, targetFileName);
+
             // Staging file uses hidden dot-prefix and audio extension on the same destination volume
-            string stagingPath = Path.Combine(outDir, $".tmp_{Guid.NewGuid():N}.{ext}");
+            string stagingPath = Path.Combine(targetOutDir, $".tmp_{Guid.NewGuid():N}.{ext}");
 
             try
             {
+                string audioFilterGraph = null;
+                if (options.EnableLoudnessOptimization)
+                {
+                    var measurement = LoudnessOptimizer.Measure(sourceWavPath, options.EnableSubBassHighPass, sourceDuration);
+                    if (measurement.Succeeded)
+                    {
+                        var plan = LoudnessOptimizer.ComputePlan(
+                            measurement,
+                            options.TargetLufs,
+                            options.TruePeakCeilingDbtp,
+                            options.MaxBoostDb,
+                            options.EnableSubBassHighPass);
+
+                        audioFilterGraph = plan.ShouldApplyFilter ? plan.FilterGraph : null;
+                        report.InputIntegratedLufs = measurement.InputIntegratedLufs;
+                        report.InputTruePeakDbtp = measurement.InputTruePeakDbtp;
+                        report.AppliedGainDb = plan.AppliedGainDb;
+                        report.LoudnessOptimizationMode = plan.Mode;
+                        report.LoudnessOptimized = !string.Equals(plan.Mode, "Skipped (Signal zu leise)", StringComparison.Ordinal)
+                            && !string.Equals(plan.Mode, "Off", StringComparison.Ordinal);
+                    }
+                    else
+                    {
+                        report.LoudnessOptimized = false;
+                        report.LoudnessOptimizationMode = "Skipped (Messung fehlgeschlagen)";
+                    }
+                }
+                else
+                {
+                    report.LoudnessOptimized = false;
+                    report.LoudnessOptimizationMode = "Off";
+                }
+
                 // Step 1: Encode with full metadata
-                string encoderArgs = BuildEncoderArgs(sourceWavPath, stagingPath, ext, options.Mp3Bitrate, options);
+                string encoderArgs = BuildEncoderArgs(sourceWavPath, stagingPath, ext, options.Mp3Bitrate, options, audioFilterGraph);
                 var psi = new ProcessStartInfo
                 {
                     FileName = "ffmpeg",
@@ -171,16 +223,21 @@ namespace DjStudio.Core.Export
                     return report;
                 }
 
-                // Step 4: Write Tracklist and CUE Sheet if tracks present
-                if (options.Tracklist != null && options.Tracklist.Count > 0)
+                // Step 4: Write Tracklist (TXT, CSV) and CUE Sheet
+                bool hasTracks = options.Tracklist != null && options.Tracklist.Count > 0;
+                if (hasTracks || options.CreateSetSubfolder)
                 {
-                    string cuePath = Path.Combine(outDir, $"{Path.GetFileNameWithoutExtension(finalPath)}.cue");
+                    string cuePath = Path.Combine(targetOutDir, $"{resolvedBaseName}.cue");
                     WriteCueSheet(cuePath, targetFileName, options.Tracklist, options);
                     report.CueSheetPath = cuePath;
 
-                    string txtPath = Path.Combine(outDir, $"{Path.GetFileNameWithoutExtension(finalPath)}_tracklist.txt");
+                    string txtPath = Path.Combine(targetOutDir, $"{resolvedBaseName}_tracklist.txt");
                     WriteTracklistText(txtPath, options.Tracklist, options);
                     report.TracklistTextPath = txtPath;
+
+                    string csvPath = Path.Combine(targetOutDir, $"{resolvedBaseName}_tracklist.csv");
+                    WriteTracklistCsv(csvPath, options.Tracklist, options);
+                    report.CsvTracklistPath = csvPath;
                 }
 
                 // Step 5: Safe Cleanup - enforce absolute protection of source files!
@@ -204,6 +261,7 @@ namespace DjStudio.Core.Export
                 }
 
                 report.Succeeded = true;
+                report.SetDirectory = targetOutDir;
                 report.FinalAudioPath = finalPath;
                 report.DurationSeconds = val.DurationSeconds;
                 report.FileSizeBytes = new FileInfo(finalPath).Length;
@@ -262,7 +320,7 @@ namespace DjStudio.Core.Export
             }
         }
 
-        private static string BuildEncoderArgs(string source, string staging, string format, string bitrate, ExportOptions options)
+        private static string BuildEncoderArgs(string source, string staging, string format, string bitrate, ExportOptions options, string audioFilterGraph = null)
         {
             var sb = new StringBuilder();
             sb.Append("-v error -y -i \"").Append(source).Append("\" ");
@@ -284,6 +342,11 @@ namespace DjStudio.Core.Export
                     sb.Append("-metadata date=\"").Append(EscapeFfmpegMeta(options.Date)).Append("\" ");
                 if (!string.IsNullOrWhiteSpace(options.Comment))
                     sb.Append("-metadata comment=\"").Append(EscapeFfmpegMeta(options.Comment)).Append("\" ");
+            }
+
+            if (!string.IsNullOrWhiteSpace(audioFilterGraph))
+            {
+                sb.Append("-af \"").Append(audioFilterGraph).Append("\" ");
             }
 
             switch (format)
@@ -389,6 +452,160 @@ namespace DjStudio.Core.Export
                     sw.WriteLine("(Keine Tracks erkannt)");
                 }
             }
+        }
+
+        public static string SanitizeFileName(string name, string fallback = "DJ_Set")
+        {
+            string safeFallback = string.IsNullOrWhiteSpace(fallback) ? "DJ_Set" : fallback.Trim();
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return safeFallback;
+            }
+
+            char[] invalidChars = Path.GetInvalidFileNameChars();
+            var sb = new StringBuilder(name.Length);
+            foreach (char ch in name)
+            {
+                if (Array.IndexOf(invalidChars, ch) >= 0 || char.IsControl(ch))
+                {
+                    sb.Append('_');
+                }
+                else
+                {
+                    sb.Append(ch);
+                }
+            }
+
+            string cleaned = sb.ToString().Trim().TrimEnd('.');
+            if (string.IsNullOrWhiteSpace(cleaned) || cleaned == "." || cleaned == "..")
+            {
+                return safeFallback;
+            }
+            return cleaned;
+        }
+
+        public static string ResolveUniqueSubdirectory(string rootDirectory, string folderBaseName)
+        {
+            string root = string.IsNullOrWhiteSpace(rootDirectory)
+                ? Directory.GetCurrentDirectory()
+                : Path.GetFullPath(rootDirectory);
+            string sanitizedBase = SanitizeFileName(folderBaseName);
+
+            string candidate = Path.Combine(root, sanitizedBase);
+            int counter = 1;
+            while (Directory.Exists(candidate) || File.Exists(candidate))
+            {
+                candidate = Path.Combine(root, $"{sanitizedBase}_{counter:D2}");
+                counter++;
+            }
+            return candidate;
+        }
+
+        public static string GetUniqueFilePath(string directory, string baseName, string extension)
+        {
+            string dir = string.IsNullOrWhiteSpace(directory)
+                ? Directory.GetCurrentDirectory()
+                : Path.GetFullPath(directory);
+            string sanitizedBase = SanitizeFileName(baseName);
+            string normalizedExt = string.IsNullOrWhiteSpace(extension)
+                ? string.Empty
+                : (extension.StartsWith(".") ? extension : "." + extension);
+
+            string candidate = Path.Combine(dir, $"{sanitizedBase}{normalizedExt}");
+            int counter = 1;
+            while (File.Exists(candidate))
+            {
+                candidate = Path.Combine(dir, $"{sanitizedBase}_{counter:D2}{normalizedExt}");
+                counter++;
+            }
+            return candidate;
+        }
+
+        public static string ResolveUniqueBaseName(string directory, string baseName, string audioExtension)
+        {
+            string dir = string.IsNullOrWhiteSpace(directory)
+                ? Directory.GetCurrentDirectory()
+                : Path.GetFullPath(directory);
+            string sanitizedBase = SanitizeFileName(baseName);
+            string ext = (audioExtension ?? "mp3").TrimStart('.');
+            if (string.IsNullOrWhiteSpace(ext)) ext = "mp3";
+
+            string candidate = sanitizedBase;
+            int counter = 1;
+            while (AnyExportArtifactExists(dir, candidate, ext))
+            {
+                candidate = $"{sanitizedBase}_{counter:D2}";
+                counter++;
+            }
+            return candidate;
+        }
+
+        private static bool AnyExportArtifactExists(string directory, string baseName, string audioExtension)
+        {
+            return File.Exists(Path.Combine(directory, $"{baseName}.{audioExtension}"))
+                || File.Exists(Path.Combine(directory, $"{baseName}.cue"))
+                || File.Exists(Path.Combine(directory, $"{baseName}_tracklist.txt"))
+                || File.Exists(Path.Combine(directory, $"{baseName}_tracklist.csv"));
+        }
+
+        public static void WriteTracklistCsv(string csvPath, IReadOnlyList<TrackEntry> tracks, ExportOptions options = null)
+        {
+            using (var sw = new StreamWriter(csvPath, false, new UTF8Encoding(true)))
+            {
+                sw.WriteLine("Index,StartTime,StartSeconds,EndTime,EndSeconds,DurationSeconds,Deck,Title,Artist,Confidence");
+                if (tracks != null)
+                {
+                    int index = 1;
+                    foreach (var track in tracks)
+                    {
+                        if (track == null) continue;
+
+                        double startSec = Math.Max(0.0, track.StartSeconds);
+                        double endSec = Math.Max(startSec, track.EndSeconds);
+                        double durationSec = Math.Max(0.0, track.DurationSeconds);
+
+                        string startTime = FormatCsvTimestamp(startSec);
+                        string endTime = FormatCsvTimestamp(endSec);
+                        string title = string.IsNullOrWhiteSpace(track.Title) ? string.Empty : track.Title;
+                        string artist = string.IsNullOrWhiteSpace(track.Artist) ? string.Empty : track.Artist;
+                        string confidence = track.IsConfident
+                            ? "Confirmed"
+                            : (string.IsNullOrWhiteSpace(track.UncertaintyReason)
+                                ? "Uncertain"
+                                : $"Uncertain ({track.UncertaintyReason})");
+
+                        sw.WriteLine(string.Join(",",
+                            index.ToString(CultureInfo.InvariantCulture),
+                            EscapeCsv(startTime),
+                            startSec.ToString("F2", CultureInfo.InvariantCulture),
+                            EscapeCsv(endTime),
+                            endSec.ToString("F2", CultureInfo.InvariantCulture),
+                            durationSec.ToString("F2", CultureInfo.InvariantCulture),
+                            track.DeckNumber.ToString(CultureInfo.InvariantCulture),
+                            EscapeCsv(title),
+                            EscapeCsv(artist),
+                            EscapeCsv(confidence)));
+
+                        index++;
+                    }
+                }
+            }
+        }
+
+        private static string FormatCsvTimestamp(double seconds)
+        {
+            var ts = TimeSpan.FromSeconds(Math.Max(0.0, seconds));
+            return $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}";
+        }
+
+        private static string EscapeCsv(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0)
+            {
+                return $"\"{value.Replace("\"", "\"\"")}\"";
+            }
+            return value;
         }
 
         private static string EscapeCue(string value)

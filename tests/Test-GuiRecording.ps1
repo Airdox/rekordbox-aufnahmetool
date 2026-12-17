@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $RenderDevice = 'Lautsprecher (Synaptics SmartAudio HD)',
@@ -82,7 +82,7 @@ $driver.Add_Tick({
                 if (!$recordButton.IsEnabled -or ($script:renderTask -and !$script:renderTask.IsCompleted)) { break }
                 if ($script:renderTask) { $script:renderTask.GetAwaiter().GetResult() }
                 if (!$window.IsVisible -or $statusMsgText.Text -notmatch 'Gespeichert:') { throw $statusMsgText.Text }
-                $wav = Get-ChildItem -LiteralPath $out -Filter '*.wav' | Where-Object Name -NotLike '*_temp.wav' |
+                $wav = Get-ChildItem -LiteralPath $out -Filter '*.wav' -Recurse | Where-Object Name -NotLike '*_temp.wav' |
                     Sort-Object LastWriteTime | Select-Object -Last 1
                 $info = & ffprobe -v error -select_streams a:0 -show_entries stream=duration,channels -of json $wav.FullName | ConvertFrom-Json
                 if ($LASTEXITCODE -or $info.streams[0].channels -ne 2 -or [double]$info.streams[0].duration -lt 30) {
@@ -91,7 +91,7 @@ $driver.Add_Tick({
                 & ffmpeg -v error -xerror -i $wav.FullName -f null NUL
                 if ($LASTEXITCODE) { throw "Dekodierung fehlgeschlagen: $($wav.Name)" }
                 $samples = if ($Live) {
-                    $cue = Get-ChildItem -LiteralPath $out -Filter '*.cue' | Sort-Object LastWriteTime | Select-Object -Last 1
+                    $cue = Get-ChildItem -LiteralPath $out -Filter '*.cue' -Recurse | Sort-Object LastWriteTime | Select-Object -Last 1
                     foreach ($line in Get-Content -LiteralPath $cue.FullName) {
                         if ($line -match 'INDEX 01 (\d+):(\d+):\d+') { [int]$Matches[1] * 60 + [int]$Matches[2] + 4 }
                     }

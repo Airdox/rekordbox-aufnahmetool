@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [string] $RenderDevice = 'Lautsprecher (Synaptics SmartAudio HD)',
@@ -180,7 +180,7 @@ Write-Host "==================================================" -ForegroundColor
 Write-Host "POST-TEST AUDIT & VALIDIERUNG" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
-$finalWav = Get-ChildItem -LiteralPath $out -Filter '*.wav' | Where-Object Name -NotLike '*_temp.wav' |
+$finalWav = Get-ChildItem -LiteralPath $out -Filter '*.wav' -Recurse | Where-Object Name -NotLike '*_temp.wav' |
     Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $finalWav) { throw "Keine finale WAV-Datei in $out gefunden!" }
 
@@ -224,8 +224,8 @@ foreach ($sec in $testSeconds) {
 }
 
 # 3.4 Tracklist & CUE-Sheet Validation (Content, Order, and Timestamps)
-$cueFile = Get-ChildItem -LiteralPath $out -Filter '*.cue' | Select-Object -Last 1
-$txtFile = Get-ChildItem -LiteralPath $out -Filter '*_tracklist.txt' | Select-Object -Last 1
+$cueFile = Get-ChildItem -LiteralPath $out -Filter '*.cue' -Recurse | Select-Object -Last 1
+$txtFile = Get-ChildItem -LiteralPath $out -Filter '*_tracklist.txt' -Recurse | Select-Object -Last 1
 
 if (-not $cueFile -or -not $txtFile) {
     throw "CUE-Sheet oder Tracklisten-Textdatei fehlen!"

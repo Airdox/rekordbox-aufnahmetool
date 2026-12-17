@@ -52,7 +52,7 @@ $streamMini = [System.IO.File]::OpenRead($miniXamlPath)
 $miniWin = [System.Windows.Markup.XamlReader]::Load($streamMini)
 $streamMini.Dispose()
 
-foreach ($ctrlName in @("TracksDataGrid", "ExportCueButton", "CloseButton")) {
+foreach ($ctrlName in @("TracksDataGrid", "ExportCueButton", "ExportCsvButton", "CloseButton")) {
     if ($null -eq $miniWin.FindName($ctrlName)) {
         throw "Missing control in MiniEditorWindow.xaml: $ctrlName"
     }
@@ -172,8 +172,17 @@ try {
     if ($txtContent -notmatch 'Mix:\s+My Epic Set') { throw "TXT missing Mix header" }
     if ($txtContent -notmatch 'DJ:\s+DJ Master') { throw "TXT missing DJ header" }
 
+    # Verify CSV tracklist exists and contains track title/artist
+    if (-not $report.CsvTracklistPath -or -not (Test-Path $report.CsvTracklistPath)) {
+        throw "CSV tracklist was not generated! Path: $($report.CsvTracklistPath)"
+    }
+    $csvContent = Get-Content $report.CsvTracklistPath -Raw
+    if ($csvContent -notmatch 'Solarstone - Seven Cities' -or $csvContent -notmatch 'Solarstone') {
+        throw "CSV tracklist missing expected track title or artist!"
+    }
+
     Write-Host "[PASS] One Final Audio File Rule: Only .mp3 exists, temp WAV & partials deleted." -ForegroundColor Green
-    Write-Host "[PASS] Companion Files: CUE & TXT contain complete mix metadata headers." -ForegroundColor Green
+    Write-Host "[PASS] Companion Files: CUE, TXT & CSV contain complete mix metadata & tracklist." -ForegroundColor Green
 }
 finally {
     if (Test-Path $testDir) {
